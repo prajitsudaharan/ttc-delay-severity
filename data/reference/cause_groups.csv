@@ -117,7 +117,7 @@ SUCOL,Collector Booth Alarm Activated,Passenger behaviour and security,
 SUDP,Disorderly Patron,Passenger behaviour and security,
 SUEAS,Emergency Alarm Station Activation,Passenger behaviour and security,Alarm pulled at a station; reason unknown
 SUG,Graffiti / Scratchiti,Passenger behaviour and security,
-SUL,Not in codebook,Other or undocumented,
+SUL,Not in codebook,Unidentified code (SUL),"Agreed: first appears in 2026 with no official description, so kept apart from Other"
 SUO,Passenger Other,Passenger behaviour and security,"Agreed: vague catch-all, but the label says passenger"
 SUPOL,Held By Polce - Non-TTC Related,Passenger behaviour and security,
 SUROB,Robbery,Passenger behaviour and security,
