@@ -24,7 +24,7 @@ TTC files + codebook                     Environment Canada weather
         |                                            |
         +--> explore_data.py --> summary tables      |
         |                                            |
-        +--> cause_groups.py --> severity by cause   |
+        +--> cause_groups.py --> severity_model.py   |
         |                                            |
         +--> prepare_duration_data.py                |
         |        +--> median_baseline.py             |
@@ -44,6 +44,7 @@ All of these are in `src/ttc_delay/`.
 | `load_data.py` | Combines the yearly TTC files, checks them, and standardizes line names |
 | `explore_data.py` | Makes summary tables by year, month, hour, line and code |
 | `cause_groups.py` | Puts each incident code into one of nine groups and measures severity |
+| `severity_model.py` | Estimates the chance that a delay reaches 15 minutes |
 | `stations.py` | Turns messy station text into consistent names |
 | `prepare_duration_data.py` | Splits delays into training data (2024–2025) and test data (2026) |
 | `median_baseline.py` | Scores the simplest possible guess: always the median |
@@ -68,6 +69,8 @@ The commands to run each step are in the [README](../README.md).
 **No information from the future.** Tomorrow's recorded weather doesn't exist yet when you predict, so using it is called *data leakage*. We tested it only to show the best case, and even that didn't help.
 
 **Codes are grouped by what they say, not by what we guess happened.** For example, "Unsanitary Vehicle" goes under train condition, because the code records the state of the train and not who caused it. Passenger alarms with no trouble found have their own group, because they are almost never severe and would hide how serious medical incidents are.
+
+**Rare codes borrow from their group.** Half of the 117 codes have fewer than 20 delays, too few for a reliable rate. Each code's rate is blended with its group's rate, and the fewer delays it has, the more it leans on the group. This is called *shrinkage*.
 
 ## What we have found so far
 
@@ -97,7 +100,26 @@ All figures are from 2024–2025.
 | Question | Result |
 |---|---|
 | Will a delay begin this hour? | AUC 0.58 |
+| Will a 5+ minute delay reach 15 minutes? | AUC 0.74 from the incident code; 0.67 from the nine groups |
 | How many minutes will it last? | Average error 3.58 min, against 3.90 for always guessing the median |
+
+**What the severity model taught us**
+- Knowing the time and place adds nothing measurable once the cause is known.
+- The probabilities can be trusted on average: where the model predicted about 38%, 37% actually became severe.
+
+**Why grouping causes loses accuracy**
+
+Once an incident has happened, the exact code predicts whether the delay will reach 15 minutes better than its group does. A group gives every code inside it the same average risk, even when the codes behave very differently:
+
+| Group | Group average | Codes inside it |
+|---|---|---|
+| Fire, weather and debris | 43% | Fire/smoke plan B 73%, weather reports 25% |
+| Person at track level | 42% | Train contact with a person 79%, unauthorized at track level 39% |
+| Medical | 24% | Taken to hospital 35%, medical aid refused 17% |
+
+The group average is too low for the serious codes and too high for the mild ones. In testing, the nine groups gave only about half of the improvement over the baseline that exact codes gave (AUC 0.67 against 0.74). This is also why passenger alarms (0.2%) were kept out of the medical group.
+
+So we use **groups to explain** the results, because nine categories are easy to read, and **exact codes to predict**, because they keep the detail.
 
 ## What we can't claim
 
@@ -113,11 +135,12 @@ All figures are from 2024–2025.
 - **MAE (mean absolute error):** how many minutes off a prediction is, on average.
 - **AUC:** how well a model ranks yes above no. 0.5 is guessing and 1.0 is perfect.
 - **Brier score:** how close predicted probabilities are to what happened. Lower is better.
+- **Calibration:** whether things predicted at 30% really happen about 30% of the time.
 - **Data leakage:** using information you wouldn't have at prediction time.
 - **95% range:** a rough indication of how much a figure could vary by chance.
 
 ## What comes next
 
-1. Build and test the 15+ minute severity model.
-2. Interpret it: which factors matter, and by how much.
-3. Run the 2026 test once and write up the final results.
+1. Chart the severity results by incident code.
+2. Run the 2026 test once.
+3. Write up the final results.

@@ -65,16 +65,24 @@ def forward_predictions(table):
     return pd.concat(folds, ignore_index=True)
 
 
-def brier_gain_interval(predictions, name, reference, draws=2000, seed=0):
+def brier_gain_interval(
+    predictions,
+    name,
+    reference,
+    outcome="delayed",
+    time="hour_start",
+    draws=2000,
+    seed=0,
+):
     """95% interval for the relative Brier improvement, resampling whole days."""
-    actual = predictions["delayed"]
+    actual = predictions[outcome]
     errors = pd.DataFrame(
         {
             "reference": (predictions[reference] - actual) ** 2,
             "model": (predictions[name] - actual) ** 2,
         }
     )
-    daily = errors.groupby(predictions["hour_start"].dt.date).sum().to_numpy()
+    daily = errors.groupby(predictions[time].dt.date).sum().to_numpy()
     picks = np.random.default_rng(seed).integers(len(daily), size=(draws, len(daily)))
     totals = daily[picks].sum(axis=1)
     return np.percentile(1 - totals[:, 1] / totals[:, 0], [2.5, 97.5])

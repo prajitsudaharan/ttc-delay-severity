@@ -136,6 +136,25 @@ Logistic regressions for Lines 1 and 2 predict whether a delay of 5 minutes or m
 
 Weather did not measurably improve these predictions. "Recorded weather" is what was measured in the same hour, which nobody knows a day ahead, so that row stands for a perfect forecast rather than achievable performance.
 
+## Which delays become severe?
+
+```bash
+python -m src.ttc_delay.severity_model
+```
+
+This estimates the chance that a delay of 5 minutes or more reaches 15 minutes. Each quarter of 2025 is predicted using earlier data only (4,923 delays).
+
+| Model | Brier score (lower is better) | AUC |
+|---|---|---|
+| Overall rate | 0.1429 | about 0.5 |
+| Cause group (9 groups) | 0.1349 | 0.671 |
+| Incident code | 0.1261 | 0.742 |
+| Incident code + time and place | 0.1259 | 0.742 |
+
+The incident-code model blends each code's rate with its group's rate, so rare codes rely mostly on the group. Its probabilities match what happened closely; see `severity_calibration.csv` in `data/processed/modeling/`.
+
+Codes may be recorded or revised after an incident ends, so this describes how severity differs by cause. It is not evidence of live forecasting ability.
+
 ## Tests
 
 ```bash
