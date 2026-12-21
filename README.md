@@ -110,6 +110,26 @@ They use 2024 and 2025 only, so the 2026 test period stays unseen.
 
 These charts describe when delays were recorded and how they were coded. They do not show what caused them, and two years are too few to establish a seasonal pattern.
 
+## Does weather improve delay-probability predictions?
+
+```bash
+python -m src.ttc_delay.weather            # download hourly weather
+python -m src.ttc_delay.delay_probability  # compare models
+```
+
+Weather comes from Environment and Climate Change Canada's public API (station TORONTO CITY). Timestamps are converted from year-round standard time to Toronto clock time. The station does not report snowfall, so precipitation at or below 0 °C stands in for snow.
+
+Logistic regressions for Lines 1 and 2 predict whether a delay of 5 minutes or more begins in each hour of 2025. Each quarter is predicted using earlier data only.
+
+| Model | Brier score (lower is better) | AUC |
+|---|---|---|
+| Historical rate for the line | 0.1872 | 0.559 |
+| Calendar (hour, weekend, month) | 0.1864 | 0.581 |
+| Calendar + weather 24 hours earlier | 0.1865 | 0.579 |
+| Calendar + recorded weather | 0.1864 | 0.581 |
+
+Weather did not measurably improve these predictions. "Recorded weather" is what was measured in the same hour, which nobody knows a day ahead, so that row stands for a perfect forecast rather than achievable performance.
+
 ## Tests
 
 ```bash
