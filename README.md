@@ -1,0 +1,117 @@
+# TTC Delay Attribution
+
+An in-progress analysis of TTC subway delay incidents from 2024 onward.
+
+## Raw data
+
+Source files are stored in `data/raw/`:
+
+- The 2024 workbook and exact CSV export
+- TTC subway delay data covering 2025–2026
+- TTC subway delay README and subway delay-code workbook
+
+Do not modify files in `data/raw/`. The CSV is for reproducible analysis; the XLSX is retained as the source record.
+
+## Build the pooled dataset
+
+```bash
+python src/ttc_delay/load_data.py \
+  data/raw/ttc-subway-delay-data-2024.csv \
+  'data/raw/TTC Subway Delay Data since 2025.csv' \
+  --output data/processed/ttc-subway-2024-2026.csv
+```
+
+The default pipeline retains identifiable YU, BD, and SHP subway records and excludes multi-line or unrecognized line labels. It does not infer valid non-delay observations, remove duplicate candidates, or add weather data.
+
+## Initial exploratory summaries
+
+After building the pooled dataset, create descriptive CSV tables with:
+
+```bash
+python -m src.ttc_delay.explore_data
+```
+
+The tables summarize records by year, month, weekday, hour, line, and delay code, alongside missing-value and data-quality checks. Delay medians and percentiles are calculated only among records with `Min Delay` greater than zero. The `by_code.csv` table adds descriptions from the subway section of the TTC codebook; unmatched codes remain in the table with a blank description. The `duplicate_candidates.csv` table exposes rows with matching values across the shared incident fields for review. These are candidates, not confirmed duplicate incidents: some 2025–2026 candidate rows have distinct source IDs, and no records are removed. A zero-minute incident remains an incident record; these summaries do not treat it as a no-incident observation.
+
+## Prepare a duration-modeling cohort
+
+After creating the pooled dataset, prepare positive-delay incidents for an out-of-time evaluation:
+
+```bash
+python -m src.ttc_delay.prepare_duration_data
+```
+
+This writes `duration_train.csv` (events before 2026) and `duration_test.csv` (events from 2026 onward) under `data/processed/modeling/`. The target is `delay_minutes`; zero-minute records are excluded because they are incidents without a positive recorded service delay, not known no-incident examples. The output retains duplicate-candidate rows and incident codes absent from the codebook. Candidate features are `hour`, `weekday`, `month`, `line`, `station`, `incident_code`, and `bound`; `event_date` is retained for split/audit purposes, and `duplicate_candidate` is an audit flag, not a model feature. `Min Gap`, vehicle identifiers, and source IDs are excluded to avoid target leakage or identifier memorization. Incident code is only suitable for a conditional duration estimate after the incident has been coded, not for predicting incidents before they occur. The 2026 test period currently ends in November, so it is a held-out historical period rather than a complete-year forecast.
+
+## Median baseline
+
+Evaluate a simple benchmark that predicts the training-set median delay for every held-out incident:
+
+```bash
+python -m src.ttc_delay.median_baseline
+```
+
+This writes MAE, RMSE, and median absolute error in minutes to `data/processed/modeling/median_baseline_metrics.csv`. MAE is the primary comparison metric; RMSE is also reported because it gives larger errors more weight and will be sensitive to extreme delays. The benchmark ignores incident features and is a reference point, not a predictive model.
+
+## Compare duration models
+
+Compare a boosted-tree model with simple baselines on a validation period inside the training data:
+
+```bash
+python -m src.ttc_delay.train_duration_model
+```
+
+Models are fitted on events before July 2025 and scored on July to December 2025. The script never reads the 2026 test file, which is reserved for one final evaluation. Results go to `data/processed/modeling/validation_metrics.csv`:
+
+| Model | MAE (minutes) | MAE, delays under 60 minutes |
+|---|---|---|
+| Overall median | 3.90 | 3.17 |
+| Median by incident code | 3.69 | 3.10 |
+| Boosted trees without incident code | 3.86 | 3.14 |
+| Boosted trees | 3.58 | 2.93 |
+
+The gain columns give a 95% interval for the MAE reduction relative to the incident-code median, resampling whole days. Extreme delays are not predicted well by any of these models.
+
+Station labels are cleaned by explicit rules in `src/ttc_delay/stations.py`; the raw label is kept. Renamed stations share one name (Dundas/TMU, Eglinton West/Cedarvale), and segments such as "UNION TO KING" are assigned to the first station named.
+
+## Build the line-hour table
+
+The source lists incidents only, so it has no record of normal service. To model the probability of a delay, build one row per line per operating hour:
+
+```bash
+python -m src.ttc_delay.build_line_hours
+```
+
+This writes `data/processed/modeling/line_hours.csv`. `delayed` is 1 when at least one delay of 5 minutes or more was recorded as starting on that line in that hour. A zero-minute record is a logged incident, not evidence of normal service, so it does not decide the label.
+
+Assumptions and limits:
+
+- An hour without a recorded delay is treated as "no delay". This relies on the TTC logging delays consistently.
+- Operating hours are approximate: 5:00 to 1:59 from Monday to Saturday; on Sunday, 0:00 to 1:59 and from 8:00. Later holiday openings and planned closures are not handled.
+- `carryover` marks hours that begin while an earlier delay is still running, so they are not mistaken for normal service.
+- `line_day_has_records` is false when a line has no records all day, which may mean a quiet day or missing data. It is an audit flag.
+- `incident_records`, the delay counts and minutes, and `line_day_has_records` are only known afterwards, so they must not be used as features for the same hour.
+
+## Exploratory charts
+
+After building the line-hour table, draw the charts in `reports/figures/`:
+
+```bash
+python -m src.ttc_delay.plot_delays
+```
+
+They use 2024 and 2025 only, so the 2026 test period stays unseen.
+
+![Share of hours with a new delay, by hour and line](reports/figures/delay_rate_by_hour.png)
+
+![Share of hours with a new delay, by month and line](reports/figures/delay_rate_by_month.png)
+
+![Share of delay minutes by recorded cause](reports/figures/delay_minutes_by_cause.png)
+
+These charts describe when delays were recorded and how they were coded. They do not show what caused them, and two years are too few to establish a seasonal pattern.
+
+## Tests
+
+```bash
+pytest
+```

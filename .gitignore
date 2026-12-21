@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.DS_Store
+*.egg-info/
+
+# Rebuilt from data/raw by the commands in README.md
+data/processed/
