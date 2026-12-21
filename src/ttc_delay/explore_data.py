@@ -47,8 +47,9 @@ def load_subway_codebook(path):
     codebook["Code"] = codebook["Code"].astype("string").str.strip().str.upper()
     codebook["description"] = codebook["description"].astype("string").str.strip()
     codebook = codebook.dropna(subset=["Code", "description"])
+    # Real codes are a single word; this also drops the sheet's header row.
     codebook = codebook[
-        codebook["Code"].ne("") & codebook["description"].ne("")
+        codebook["Code"].str.fullmatch(r"[A-Z0-9]+") & codebook["description"].ne("")
     ].drop_duplicates()
 
     conflicting_codes = codebook.groupby("Code")["description"].nunique()

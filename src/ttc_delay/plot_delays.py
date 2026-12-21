@@ -10,6 +10,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from src.ttc_delay.cause_groups import (
+    CAUSE_GROUPS_PATH,
+    add_cause_group,
+    severity_by_group,
+)
 from src.ttc_delay.explore_data import load_subway_codebook
 
 
@@ -18,6 +23,12 @@ LINE_NAMES = {"YU": "Line 1", "BD": "Line 2", "SHP": "Line 4"}
 SERVICE_HOURS = [*range(5, 24), 0, 1]
 COLORS = {"Weekday": "#257de0", "Weekend": "#f47230"}
 LINE_COLORS = {"YU": "#257de0", "BD": "#f47230", "SHP": "#00b894"}
+# Label placement that avoids collisions; anything else goes to the right.
+LABEL_SIDES = {
+    "Fire, weather and debris": "above",
+    "Staff and operations": "left",
+    "Passenger behaviour and security": "left",
+}
 INK, MUTED, GRID, AXIS = "#191919", "#666666", "#e7e7e7", "#c2c2c2"
 
 
@@ -157,6 +168,42 @@ def plot_causes(causes):
     return figure
 
 
+def plot_severity(table):
+    figure, axis = plt.subplots(figsize=(10, 6))
+    color = COLORS["Weekday"]
+    axis.vlines(table["delays"], table["low"], table["high"], color=color, alpha=0.35)
+    axis.plot(
+        table["delays"], table["severe_share"], "o", color=color, markersize=9,
+        markeredgecolor="white", markeredgewidth=1.5,
+    )
+    for name, row in table.iterrows():
+        side = LABEL_SIDES.get(name, "right")
+        offset, align = {
+            "right": ((9, 0), {"ha": "left", "va": "center"}),
+            "left": ((-9, 0), {"ha": "right", "va": "center"}),
+            "above": ((0, 5), {"ha": "center", "va": "bottom"}),
+        }[side]
+        height = row["high"] if side == "above" else row["severe_share"]
+        axis.annotate(
+            name, (row["delays"], height), xytext=offset,
+            textcoords="offset points", color=INK, fontsize=10, **align,
+        )
+    axis.set_xlim(0, table["delays"].max() * 1.08)
+    axis.set_ylim(-0.02, 0.55)
+    axis.yaxis.set_major_formatter(matplotlib.ticker.PercentFormatter(1, 0))
+    axis.xaxis.set_major_formatter(matplotlib.ticker.StrMethodFormatter("{x:,.0f}"))
+    axis.set_xlabel("Number of delays of 5+ minutes", color=MUTED)
+    axis.set_ylabel("Share that reached 15+ minutes", color=MUTED)
+    _style(axis)
+    _titles(
+        figure,
+        "The causes most likely to turn severe are among the least frequent",
+        "Delays by cause group, 2024–2025. Vertical lines: approximate 95% range.",
+    )
+    figure.subplots_adjust(left=0.09, right=0.97, top=0.83, bottom=0.10)
+    return figure
+
+
 def main():
     parser = argparse.ArgumentParser(description="Draw the exploratory charts.")
     data_dir = Path("data/processed")
@@ -169,6 +216,7 @@ def main():
     parser.add_argument(
         "--codebook", type=Path, default=Path("data/raw/ttc-subway-delay-codes.xlsx")
     )
+    parser.add_argument("--cause-groups", type=Path, default=CAUSE_GROUPS_PATH)
     parser.add_argument("--output-dir", type=Path, default=Path("reports/figures"))
     args = parser.parse_args()
 
@@ -177,12 +225,20 @@ def main():
     incidents = pd.read_csv(args.incidents)
     incidents = incidents[incidents["Date"].lt(HOLDOUT_START)]
 
+    severity = severity_by_group(
+        add_cause_group(
+            incidents, pd.read_csv(args.cause_groups, keep_default_na=False)
+        )
+    )
+    print(severity.round(3).to_string())
+
     figures = {
         "delay_rate_by_hour": plot_hours(rate_by_hour(line_hours)),
         "delay_rate_by_month": plot_months(rate_by_month(line_hours)),
         "delay_minutes_by_cause": plot_causes(
             minutes_by_cause(incidents, load_subway_codebook(args.codebook))
         ),
+        "severity_by_cause_group": plot_severity(severity),
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name, figure in figures.items():

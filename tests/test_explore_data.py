@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.ttc_delay.explore_data import build_eda_tables
+from src.ttc_delay.explore_data import build_eda_tables, load_subway_codebook
 
 
 def test_build_eda_tables_profiles_positive_delays_and_source_quality():
@@ -51,3 +51,17 @@ def test_build_eda_tables_adds_codebook_descriptions_without_dropping_unmatched(
 
     assert by_code.loc[" A ", "description"] == "Example incident"
     assert pd.isna(by_code.loc["B", "description"])
+
+
+def test_load_subway_codebook_skips_header_row(tmp_path):
+    path = tmp_path / "codes.xlsx"
+    rows = [
+        [None, None, None, None],
+        [None, None, "SUB RMENU CODE", "CODE DESCRIPTION"],
+        [None, 1, "EUAC ", "Air Conditioning"],
+    ]
+    pd.DataFrame(rows).to_excel(path, sheet_name="Sheet 1", header=False, index=False)
+
+    codebook = load_subway_codebook(path)
+
+    assert codebook["Code"].tolist() == ["EUAC"]

@@ -1,5 +1,7 @@
 # TTC Delay Attribution
 
+New here? [docs/how-it-works.md](docs/how-it-works.md) explains the whole project in plain language.
+
 An in-progress analysis of TTC subway delay incidents from 2024 onward.
 
 ## Raw data
@@ -107,6 +109,10 @@ They use 2024 and 2025 only, so the 2026 test period stays unseen.
 ![Share of hours with a new delay, by month and line](reports/figures/delay_rate_by_month.png)
 
 ![Share of delay minutes by recorded cause](reports/figures/delay_minutes_by_cause.png)
+
+![Frequency and severity of delays by cause group](reports/figures/severity_by_cause_group.png)
+
+Cause groups come from `data/reference/cause_groups.csv`, which assigns every incident code to one of nine groups. The grouping is a judgment made for this project, not a TTC classification.
 
 These charts describe when delays were recorded and how they were coded. They do not show what caused them, and two years are too few to establish a seasonal pattern.
 
