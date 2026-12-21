@@ -24,7 +24,7 @@ TTC files + codebook                     Environment Canada weather
         |                                            |
         +--> explore_data.py --> summary tables      |
         |                                            |
-        +--> cause_groups.py --> severity_model.py   |
+        +--> cause_groups.py --> severity_model.py --> final_test.py
         |                                            |
         +--> prepare_duration_data.py                |
         |        +--> median_baseline.py             |
@@ -45,6 +45,7 @@ All of these are in `src/ttc_delay/`.
 | `explore_data.py` | Makes summary tables by year, month, hour, line and code |
 | `cause_groups.py` | Puts each incident code into one of nine groups and measures severity |
 | `severity_model.py` | Estimates the chance that a delay reaches 15 minutes |
+| `final_test.py` | Runs the one-time test on 2026 data |
 | `stations.py` | Turns messy station text into consistent names |
 | `prepare_duration_data.py` | Splits delays into training data (2024–2025) and test data (2026) |
 | `median_baseline.py` | Scores the simplest possible guess: always the median |
@@ -62,7 +63,7 @@ The commands to run each step are in the [README](../README.md).
 
 **A delay counts from 5 minutes, and is severe from 15.** Five is the median recorded delay. Delays of 15 minutes or more are only 17% of those, but account for 47% of the minutes lost.
 
-**2026 is locked away.** Models are built and compared on 2024–2025. The 2026 data is for one final test, so we can't tune our way to a flattering score. One exception: the simple median baseline has already been scored on it, and early data checks looked at 2026 totals.
+**2026 was locked away for one final test.** Models were built and compared on 2024–2025, so we couldn't tune our way to a flattering score. The rules for the test were committed to git before it was run. One exception: the simple median baseline had already been scored on it, and early data checks looked at 2026 totals.
 
 **We always test forward in time.** Models learn from earlier dates and are scored on later ones, as in real use.
 
@@ -72,9 +73,11 @@ The commands to run each step are in the [README](../README.md).
 
 **Rare codes borrow from their group.** Half of the 117 codes have fewer than 20 delays, too few for a reliable rate. Each code's rate is blended with its group's rate, and the fewer delays it has, the more it leans on the group. This is called *shrinkage*.
 
+**An unidentified code stays unidentified.** `SUL` first appears in 2026 and isn't in the TTC codebook. We kept its delays but gave it its own category, instead of mixing it into "Other". The model had never seen it, so it used the overall average rate.
+
 ## What we have found so far
 
-All figures are from 2024–2025.
+Figures are from 2024–2025 unless marked as the final test.
 
 **When delays begin**
 - A 5+ minute delay begins in 32% of operating hours on Line 1, 21% on Line 2 and 2% on Line 4.
@@ -121,6 +124,22 @@ The group average is too low for the serious codes and too high for the mild one
 
 So we use **groups to explain** the results, because nine categories are easy to read, and **exact codes to predict**, because they keep the detail.
 
+**The final test on 2026**
+
+The severity model learned from 2024–2025 and was scored once on 4,275 delays from January to November 2026.
+
+| What the model knows | Brier score | AUC |
+|---|---|---|
+| Overall rate only | 0.1264 | 0.50 |
+| Cause group | 0.1190 | 0.67 |
+| Exact incident code | 0.1095 | 0.76 |
+
+- **It held up.** The exact code was still clearly better than groups, and groups were better than nothing.
+- **It overestimated risk.** It expected 17.4% of delays to become severe, and 14.8% did. "Ill customer on train, medical aid refused" accounts for about 43% of the gap: its severe rate fell from 17% to 7.5%. We don't know why. We looked into this after the test and did not change the model.
+- **All 33 `SUL` delays stayed under 15 minutes**, so the average rate was too high for that code. It is too few to matter overall.
+
+The lesson: the *ranking* of causes by risk is stable, but the exact *rates* drift, so a model in real use would need regular updating.
+
 ## What we can't claim
 
 - **Causes are not proven.** We show what goes together with delays, not what would happen if something changed.
@@ -141,6 +160,5 @@ So we use **groups to explain** the results, because nine categories are easy to
 
 ## What comes next
 
-1. Chart the severity results by incident code.
-2. Run the 2026 test once.
-3. Write up the final results.
+1. Write up the findings for a reader who is new to the project.
+2. Review the repository from a visitor's point of view: setup steps, README order, and file names.

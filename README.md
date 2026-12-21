@@ -155,6 +155,22 @@ The incident-code model blends each code's rate with its group's rate, so rare c
 
 Codes may be recorded or revised after an incident ends, so this describes how severity differs by cause. It is not evidence of live forecasting ability.
 
+## Final test on 2026
+
+The rules were committed before the test was run (`src/ttc_delay/final_test.py`), and the model was not changed afterwards. It was fitted on 2024 and 2025 and scored on 4,275 delays from January to November 2026.
+
+| Model | Brier score (lower is better) | AUC |
+|---|---|---|
+| Overall rate | 0.1264 | 0.500 |
+| Cause group | 0.1190 | 0.669 |
+| Incident code | **0.1095** | **0.764** |
+
+The incident-code model's Brier score was 13% lower than the overall rate's (95% interval 11% to 16%). It overestimated risk: it predicted 17.4% severe on average, and 14.8% were.
+
+`SUL`, a code that first appears in 2026 without an official description, was kept as its own category. Leaving out its 33 delays barely changes the result. Full results are in `reports/final_test/`.
+
+To protect the single-use test, the script stops if results already exist.
+
 ## Tests
 
 ```bash
