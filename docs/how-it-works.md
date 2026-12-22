@@ -54,7 +54,7 @@ These are in `src/ttc_delay/`, except `app.py`, which is in the main folder.
 | `weather.py` | Downloads weather and turns it into features |
 | `delay_probability.py` | Tests whether weather helps predict when delays begin |
 | `plot_delays.py` | Draws the charts in `reports/figures/` |
-| `app.py` | Interactive page for exploring severity by incident type |
+| `app.py` | Interactive app: severity by incident type, delay patterns, and the 2026 test |
 
 The commands to run each step are in the [pipeline reference](pipeline.md).
 

@@ -53,14 +53,14 @@ The 2026 test has already been run, and its results are in [reports/final_test](
 
 ## Explore the results
 
-A small Streamlit app shows how often each type of incident led to a severe delay:
+A small Streamlit app shows how severe each type of incident tends to be, when delays begin, and how the model did on the 2026 test:
 
 ```bash
 pip install -e ".[app]"
 streamlit run app.py
 ```
 
-It needs the incident table from the `load_data` step above.
+It needs the tables from the `load_data` and `build_line_hours` steps above.
 
 ## Project layout
 

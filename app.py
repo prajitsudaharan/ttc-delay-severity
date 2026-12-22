@@ -8,11 +8,20 @@ import streamlit as st
 
 from src.ttc_delay.cause_groups import CAUSE_GROUPS_PATH
 from src.ttc_delay.delay_probability import HOLDOUT_START
+from src.ttc_delay.plot_delays import LINE_NAMES, SERVICE_HOURS, rate_by_hour
 from src.ttc_delay.severity_model import prepare_delays, severity_by_code
 
 
 INCIDENTS_PATH = Path("data/processed/ttc-subway-2024-2026.csv")
+LINE_HOURS_PATH = Path("data/processed/modeling/line_hours.csv")
+FINAL_TEST_PATH = Path("reports/final_test")
 FEW_DELAYS = 20
+BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#9c9c9c"
+MODEL_NAMES = {
+    "overall_rate": "Same rate for every delay",
+    "group_rate": "Cause group",
+    "incident_code": "Exact incident code",
+}
 
 
 @st.cache_data
@@ -46,27 +55,34 @@ def comparison_chart(row):
     )
     color = alt.condition(
         alt.datum.label == "This incident type",
-        alt.value("#257de0"),
-        alt.value("#9c9c9c"),
+        alt.value(BLUE),
+        alt.value(GRAY),
     )
     return base.mark_bar(size=22, cornerRadiusEnd=4).encode(color=color).properties(
         height=170
     )
 
 
+def missing(path, command):
+    """Show how to build a missing file. Returns True if it is missing."""
+    if path.exists():
+        return False
+    st.error(
+        f"This page's data hasn't been built yet. Run the `{command}` command in "
+        "the README, then reload."
+    )
+    return True
+
+
 def severity_page():
-    st.title("How serious do TTC subway delays get?")
+    st.header("How serious do delays get?")
     st.write(
         "Choose an incident type to see how often past delays like it, lasting at "
         "least 5 minutes, went on to reach 15 minutes. This describes delays from "
         "2024 and 2025. **It is not a live forecast.**"
     )
-    if not INCIDENTS_PATH.exists():
-        st.error(
-            "The incident table hasn't been built yet. Run the `load_data` command "
-            "in the README, then reload this page."
-        )
-        st.stop()
+    if missing(INCIDENTS_PATH, "load_data"):
+        return
 
     table = load_severity()
 
@@ -107,8 +123,174 @@ def severity_page():
             "- **It may run high.** When tested on 2026 data, the model expected "
             "17.4% of delays to become severe, and 14.8% did."
         )
-    st.caption("Data: City of Toronto, TTC Subway Delay Data.")
+
+
+@st.cache_data
+def load_hourly_rates():
+    line_hours = pd.read_csv(LINE_HOURS_PATH, parse_dates=["hour_start"])
+    return rate_by_hour(line_hours[line_hours["hour_start"].lt(HOLDOUT_START)])
+
+
+def hour_label(hour):
+    return f"{hour % 12 or 12} {'am' if hour < 12 else 'pm'}"
+
+
+def hourly_chart(rates):
+    data = rates.assign(
+        label=rates["hour"].map(hour_label),
+        low=(rates["rate"] - rates["margin"]).clip(lower=0),
+        high=rates["rate"] + rates["margin"],
+    )
+    base = alt.Chart(data).encode(
+        x=alt.X(
+            "label:N",
+            sort=[hour_label(hour) for hour in SERVICE_HOURS],
+            title=None,
+            axis=alt.Axis(labelAngle=0, labelOverlap=True),
+        )
+    )
+    scale = alt.Scale(domain=[0, 0.6])
+    band = base.mark_area(color=BLUE, opacity=0.15).encode(
+        y=alt.Y("low:Q", scale=scale, title="Share of hours", axis=alt.Axis(format=".0%")),
+        y2="high:Q",
+    )
+    line = base.mark_line(color=BLUE, strokeWidth=2, point=alt.OverlayMarkDef(size=60, color=BLUE)).encode(
+        y=alt.Y("rate:Q", scale=scale),
+        tooltip=[
+            alt.Tooltip("label:N", title="Hour starting"),
+            alt.Tooltip("rate:Q", title="Share of hours", format=".1%"),
+            alt.Tooltip("hours:Q", title="Hours observed", format=","),
+        ],
+    )
+    return (band + line).properties(height=320)
+
+
+def patterns_page():
+    st.header("When do delays begin?")
+    st.write(
+        "The share of hours in which a delay of 5 or more minutes began, "
+        "in 2024 and 2025."
+    )
+    if missing(LINE_HOURS_PATH, "build_line_hours"):
+        return
+    rates = load_hourly_rates()
+
+    left, right = st.columns(2)
+    line = left.selectbox("Line", list(LINE_NAMES), format_func=LINE_NAMES.get)
+    day_type = right.radio("Day", ["Weekday", "Weekend"], horizontal=True)
+    chosen = rates[rates["line"].eq(line) & rates["day_type"].eq(day_type)]
+    if chosen.empty:
+        st.info("There are no hours to show for this choice.")
+        return
+
+    average = (chosen["rate"] * chosen["hours"]).sum() / chosen["hours"].sum()
+    peak = chosen.loc[chosen["rate"].idxmax()]
+    left, right = st.columns(2)
+    left.metric("Average across the day", f"{average:.0%}")
+    right.metric("Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})")
+    st.altair_chart(hourly_chart(chosen))
+    st.caption(
+        "Shading: approximate 95% range. Hours after midnight count toward the "
+        "previous day. Weekends start at 8 am, because only Saturday has earlier "
+        "service."
+    )
+    if line == "SHP":
+        st.info(
+            "Line 4 has few recorded delays, and on some days no records at all, so "
+            "its pattern is uncertain."
+        )
+
+
+def band_label(interval):
+    """Turn a saved band such as '(0.05, 0.1]' into '5–10%'."""
+    low, high = (float(part) for part in interval.strip("([])").split(","))
+    return f"{max(low, 0):.0%}".rstrip("%") + f"–{high:.0%}"
+
+
+def calibration_chart(bands):
+    labels = bands["incident_code"].map(band_label)
+    data = (
+        bands.assign(band=labels)
+        .rename(columns={"predicted": "Predicted", "actual": "Actual"})
+        .melt(["band", "delays"], ["Predicted", "Actual"], "kind", "share")
+    )
+    return (
+        alt.Chart(data)
+        .mark_bar(cornerRadiusEnd=4)
+        .encode(
+            x=alt.X("band:N", sort=list(labels), title="Predicted risk", axis=alt.Axis(labelAngle=0)),
+            xOffset=alt.XOffset("kind:N", sort=["Predicted", "Actual"]),
+            y=alt.Y("share:Q", title="Reached 15+ minutes", axis=alt.Axis(format=".0%")),
+            color=alt.Color(
+                "kind:N",
+                title=None,
+                scale=alt.Scale(domain=["Predicted", "Actual"], range=[BLUE, ORANGE]),
+                legend=alt.Legend(orient="top"),
+            ),
+            tooltip=[
+                alt.Tooltip("kind:N", title="Rate"),
+                alt.Tooltip("share:Q", title="Share", format=".1%"),
+                alt.Tooltip("delays:Q", title="Delays", format=","),
+            ],
+        )
+        .properties(height=300)
+    )
+
+
+def trust_page():
+    st.header("How far can you trust it?")
+    if missing(FINAL_TEST_PATH / "results.csv", "final_test"):
+        return
+    results = pd.read_csv(FINAL_TEST_PATH / "results.csv")
+    results = results[results["subset"].eq("all_delays")].set_index("model")
+    model = results.loc["incident_code"]
+
+    st.write(
+        "The severity model learned from 2024 and 2025, then was tested once on "
+        f"{int(model['delays']):,} delays from 2026 that it had never seen."
+    )
+    left, middle, right = st.columns(3)
+    left.metric("AUC (0.5 is guessing)", f"{model['auc']:.2f}")
+    middle.metric("Predicted severe", f"{model['mean_prediction']:.1%}")
+    right.metric("Actually severe", f"{model['actual_rate']:.1%}")
+
+    st.subheader("Did the predicted risk match what happened?")
+    st.altair_chart(
+        calibration_chart(pd.read_csv(FINAL_TEST_PATH / "calibration.csv"))
+    )
+
+    st.subheader("Did the detail help?")
+    table = results.loc[list(MODEL_NAMES), ["brier", "auc"]].rename(index=MODEL_NAMES)
+    table.columns = ["Brier score (lower is better)", "AUC (higher is better)"]
+    table.index.name = "What the model knows"
+    st.table(table.style.format("{:.4f}"))
+
+    st.subheader("Limits")
+    st.markdown(
+        "- These results show what goes together with severe delays, not what "
+        "causes them.\n"
+        "- Incident codes may be recorded after an incident ends, so this has not "
+        "been shown to work as a live forecast.\n"
+        "- Severity rates changed in 2026, so the estimates would need regular "
+        "updating.\n"
+        "- The cause groups were made for this project and are not an official TTC "
+        "classification."
+    )
 
 
 st.set_page_config(page_title="TTC delay explorer", layout="centered")
-severity_page()
+st.title("TTC subway delay explorer")
+severity_tab, patterns_tab, trust_tab = st.tabs(
+    ["Severity", "Delay patterns", "How far to trust it"]
+)
+with severity_tab:
+    severity_page()
+with patterns_tab:
+    patterns_page()
+with trust_tab:
+    trust_page()
+st.caption(
+    "Data: [TTC Subway Delay Data](https://open.toronto.ca/dataset/ttc-subway-delay-data/), "
+    "City of Toronto. Contains information licensed under the Open Government "
+    "Licence – Toronto."
+)
