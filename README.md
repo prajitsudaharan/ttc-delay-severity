@@ -13,7 +13,7 @@ Subway delays in Toronto are hard to predict from the time, line or weather. But
 
 ## How it was done
 
-1. **Clean the data:** combine about 80,000 incident records, standardize station and line names, and check for errors.
+1. **Clean the data:** combine about 80,000 incident records, standardize station and line names, and check for errors. Utilize pandas and generic python rules when cleaning the data.
 2. **Include the quiet hours:** the TTC only logs incidents, so I built a table of every operating hour to study when delays do *not* begin.
 3. **Test forward in time:** each model learns from earlier dates and is scored on later ones.
 4. **Keep simple baselines:** every model has to beat a simple guess.
