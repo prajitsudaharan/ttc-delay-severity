@@ -23,6 +23,8 @@ LINE_HOURS_PATH = Path("data/processed/modeling/line_hours.csv")
 FINAL_TEST_PATH = Path("reports/final_test")
 FEW_DELAYS = 20
 BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#9c9c9c"
+PAGE_WIDTH = 1280  # Pixels. Raise it to spread the page out further.
+SIDE_BY_SIDE = [1, 2]  # Width of the left column compared with the chart.
 INK = "#5f5f5f"  # Chart lines and labels. Chosen for the light theme; dim on dark pages.
 # Colours riders associate with each line, used only to identify lines.
 LINE_COLORS = {"YU": "#f8c300", "BD": "#00923f", "SHP": "#a21a68"}
@@ -30,7 +32,8 @@ BADGE_TEXT = {"YU": "#1f1f1f", "BD": "#ffffff", "SHP": "#ffffff"}
 HIGHLIGHTED_GROUPS = ["Fire, weather and debris", "Person at track level"]
 # Chart labels go to the right of their point unless listed here.
 LABELS_LEFT = ["Passenger behaviour and security", "Staff and operations"]
-LABELS_ABOVE = ["Fire, weather and debris", "Signals, track, power and communications"]
+LABELS_ABOVE = ["Signals, track, power and communications"]
+LABELS_ABOVE_RIGHT = ["Fire, weather and debris"]
 MODEL_NAMES = {
     "overall_rate": "Same rate for every delay",
     "group_rate": "Cause group",
@@ -84,6 +87,7 @@ def overview_chart(table):
     )
     data.loc[data["cause_group"].isin(LABELS_LEFT), "side"] = "left"
     data.loc[data["cause_group"].isin(LABELS_ABOVE), "side"] = "above"
+    data.loc[data["cause_group"].isin(LABELS_ABOVE_RIGHT), "side"] = "above right"
     color = alt.condition("datum.highlight", alt.value(BLUE), alt.value(GRAY))
     x = alt.X(
         "delays:Q",
@@ -127,7 +131,8 @@ def overview_chart(table):
         + labels("right", "severe_share", align="left", dx=10)
         + labels("left", "severe_share", align="right", dx=-10)
         + labels("above", "high", align="center", dy=-8)
-    ).properties(height=400)
+        + labels("above right", "high", align="left", dx=-4, dy=-8)
+    ).properties(height=440)
 
 
 def overview_page():
@@ -140,10 +145,11 @@ def overview_page():
         return
     table, severe_share, minutes_share = load_overview()
 
-    left, right = st.columns(2)
+    left, right = st.columns(SIDE_BY_SIDE, gap="large")
     left.metric("Delays of 5+ min that reach 15 min", f"{severe_share:.0%}")
-    right.metric("Their share of the minutes lost", f"{minutes_share:.0%}")
-    st.altair_chart(overview_chart(table))
+    left.metric("Their share of the minutes lost", f"{minutes_share:.0%}")
+    left.write("A small share of delays accounts for almost half of the lost time.")
+    right.altair_chart(overview_chart(table))
     st.caption(
         "Delays by cause group, 2024 and 2025. Vertical lines show an approximate "
         "95% range. Hover over a point for its numbers."
@@ -182,8 +188,8 @@ def comparison_chart(row):
         alt.value(BLUE),
         alt.value(GRAY),
     )
-    return base.mark_bar(size=22, cornerRadiusEnd=4).encode(color=color).properties(
-        height=170
+    return base.mark_bar(size=24, cornerRadiusEnd=4).encode(color=color).properties(
+        height=240
     )
 
 
@@ -216,7 +222,8 @@ def severity_page():
             return f"Unidentified code {code}"
         return f"{description} ({code})"
 
-    code = st.selectbox(
+    left, right = st.columns(SIDE_BY_SIDE, gap="large")
+    code = left.selectbox(
         "Incident type",
         table.sort_values("delays", ascending=False).index,
         format_func=label,
@@ -225,20 +232,19 @@ def severity_page():
     row = table.loc[code]
     delays, severe = int(row["delays"]), int(row["severe"])
 
-    left, middle, right = st.columns(3)
+    left.caption(f"Cause group: {row['cause_group']}")
     left.metric("Estimated share reaching 15+ min", f"{row['estimate']:.1%}")
-    middle.metric("Past delays of 5+ min", f"{delays:,}")
-    right.metric("Of those, reached 15+ min", f"{severe:,}")
-    st.caption(f"Cause group: {row['cause_group']}")
+    left.metric("Past delays of 5+ min", f"{delays:,}")
+    left.metric("Of those, reached 15+ min", f"{severe:,}")
 
-    st.altair_chart(comparison_chart(row))
+    right.altair_chart(comparison_chart(row))
 
     if delays < FEW_DELAYS:
-        st.warning(
+        right.warning(
             f"Only {delays} past delay{'s' if delays != 1 else ''} of this type, so "
             "the estimate leans mostly on its cause group."
         )
-    with st.expander("How to read this"):
+    with right.expander("How to read this"):
         st.markdown(
             "- **Why it isn't a forecast.** Incident codes may be recorded or "
             "changed after an incident ends.\n"
@@ -275,7 +281,7 @@ def hourly_chart(rates, color):
     )
     scale = alt.Scale(domain=[0, 0.6])
     band = base.mark_area(color=color, opacity=0.35).encode(
-        y=alt.Y("low:Q", scale=scale, title="Share of hours", axis=alt.Axis(format=".0%")),
+        y=alt.Y("low:Q", scale=scale, title="Share of hours", axis=alt.Axis(format=".0%", tickCount=6)),
         y2="high:Q",
     )
     line = base.mark_line(
@@ -288,7 +294,7 @@ def hourly_chart(rates, color):
             alt.Tooltip("hours:Q", title="Hours observed", format=","),
         ],
     )
-    return (band + line).properties(height=320)
+    return (band + line).properties(height=380)
 
 
 def patterns_page():
@@ -301,28 +307,28 @@ def patterns_page():
         return
     rates = load_hourly_rates()
 
-    left, right = st.columns(2)
+    left, right = st.columns(SIDE_BY_SIDE, gap="large")
     line = left.selectbox("Line", list(LINE_NAMES), format_func=LINE_NAMES.get)
-    day_type = right.radio("Day", ["Weekday", "Weekend"], horizontal=True)
+    day_type = left.radio("Day", ["Weekday", "Weekend"], horizontal=True)
     chosen = rates[rates["line"].eq(line) & rates["day_type"].eq(day_type)]
     if chosen.empty:
-        st.info("There are no hours to show for this choice.")
+        right.info("There are no hours to show for this choice.")
         return
 
-    line_badge(line)
     average = (chosen["rate"] * chosen["hours"]).sum() / chosen["hours"].sum()
     peak = chosen.loc[chosen["rate"].idxmax()]
-    left, right = st.columns(2)
     left.metric("Average across the day", f"{average:.0%}")
-    right.metric("Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})")
-    st.altair_chart(hourly_chart(chosen, LINE_COLORS[line]))
-    st.caption(
-        "Shading: approximate 95% range. Hours after midnight count toward the "
-        "previous day. Weekends start at 8 am, because only Saturday has earlier "
-        "service."
-    )
+    left.metric("Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})")
+    with right:
+        line_badge(line)
+        st.altair_chart(hourly_chart(chosen, LINE_COLORS[line]))
+        st.caption(
+            "Shading: approximate 95% range. Hours after midnight count toward the "
+            "previous day. Weekends start at 8 am, because only Saturday has earlier "
+            "service."
+        )
     if line == "SHP":
-        st.info(
+        right.info(
             "Line 4 has few recorded delays, and on some days no records at all, so "
             "its pattern is uncertain."
         )
@@ -360,7 +366,7 @@ def calibration_chart(bands):
                 alt.Tooltip("delays:Q", title="Delays", format=","),
             ],
         )
-        .properties(height=300)
+        .properties(height=360)
     )
 
 
@@ -376,15 +382,15 @@ def trust_page():
         "The severity model learned from 2024 and 2025, then was tested once on "
         f"{int(model['delays']):,} delays from 2026 that it had never seen."
     )
-    left, middle, right = st.columns(3)
+    left, right = st.columns(SIDE_BY_SIDE, gap="large")
     left.metric("AUC (0.5 is guessing)", f"{model['auc']:.2f}")
-    middle.metric("Predicted severe", f"{model['mean_prediction']:.1%}")
-    right.metric("Actually severe", f"{model['actual_rate']:.1%}")
-
-    st.subheader("Did the predicted risk match what happened?")
-    st.altair_chart(
-        calibration_chart(pd.read_csv(FINAL_TEST_PATH / "calibration.csv"))
-    )
+    left.metric("Predicted severe", f"{model['mean_prediction']:.1%}")
+    left.metric("Actually severe", f"{model['actual_rate']:.1%}")
+    with right:
+        st.subheader("Did the predicted risk match what happened?")
+        st.altair_chart(
+            calibration_chart(pd.read_csv(FINAL_TEST_PATH / "calibration.csv"))
+        )
 
     st.subheader("Did the detail help?")
     table = results.loc[list(MODEL_NAMES), ["brier", "auc"]].rename(index=MODEL_NAMES)
@@ -405,7 +411,12 @@ def trust_page():
     )
 
 
-st.set_page_config(page_title="TTC delay explorer", layout="centered")
+st.set_page_config(page_title="TTC delay explorer", layout="wide")
+# Use the wide layout, but stop lines of text getting too long on big screens.
+st.html(
+    f"<style>.stMainBlockContainer {{max-width: {PAGE_WIDTH}px; "
+    "padding: 3.5rem 3rem 4rem}</style>"
+)
 page_title()
 overview_tab, severity_tab, patterns_tab, trust_tab = st.tabs(
     ["Overview", "Severity", "Delay patterns", "How far to trust it"]
