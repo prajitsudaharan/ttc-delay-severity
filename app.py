@@ -243,6 +243,20 @@ def missing(path, command):
     return True
 
 
+def color_legend(*entries):
+    """Show what each bar colour means, as (colour, meaning) pairs."""
+    items = "".join(
+        '<span style="display:inline-flex;align-items:center;gap:0.5rem">'
+        f'<span style="width:14px;height:14px;border-radius:3px;background:{color}">'
+        f"</span>{meaning}</span>"
+        for color, meaning in entries
+    )
+    st.html(
+        '<div style="display:flex;flex-wrap:wrap;gap:0.4rem 1.5rem;'
+        f'font-size:0.9rem">{items}</div>'
+    )
+
+
 def severity_page():
     st.header("How serious do delays get?")
     st.write(
@@ -269,11 +283,14 @@ def severity_page():
     with right.container(key="card_severity"):
         st.markdown("**Estimated share reaching 15+ minutes, by incident type**")
         types = combine_rare_codes(chosen, COMMON_TYPE)
+        color_legend(
+            (ACCENT, f"Above the {overall_rate:.0%} average for all delays"),
+            (GRAY, "At or below that average"),
+        )
         show_chart(types_chart(types, overall_rate))
         st.caption(
-            f"Red: above the {overall_rate:.0%} average for all delays. Types with "
-            f"fewer than {COMMON_TYPE} delays are combined. Hover over a bar for its "
-            "numbers."
+            f"Types with fewer than {COMMON_TYPE} delays are combined. Hover over a "
+            "bar for its numbers."
         )
     with right.expander("How to read this"):
         st.markdown(
