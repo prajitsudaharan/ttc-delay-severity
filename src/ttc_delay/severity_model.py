@@ -74,6 +74,20 @@ def predict_from_causes(fit, new):
     )
 
 
+def severity_by_code(delays):
+    """List every incident code with its delays, severe delays and rates."""
+    table = delays.groupby("code").agg(
+        cause_group=("cause_group", "first"),
+        delays=("severe", "size"),
+        severe=("severe", "sum"),
+    )
+    rates = predict_from_causes(delays, table.reset_index())
+    table["estimate"] = rates["incident_code"].to_numpy()
+    table["group_rate"] = rates["cause_group"].to_numpy()
+    table["overall_rate"] = rates["overall_rate"].to_numpy()
+    return table
+
+
 def predict_with_context(fit, new):
     columns = ["cause_group", "code", *CONTEXT]
     fit_matrix = pd.get_dummies(fit[columns].astype(str), dtype=float)

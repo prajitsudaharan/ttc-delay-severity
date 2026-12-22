@@ -7,6 +7,7 @@ from src.ttc_delay.severity_model import (
     forward_predictions,
     predict_from_causes,
     prepare_delays,
+    severity_by_code,
     summarize,
 )
 
@@ -86,3 +87,14 @@ def test_codes_beat_a_group_that_mixes_different_codes():
     results = summarize(forward_predictions(make_delays())).set_index("model")
     assert results.loc["incident_code", "auc"] > results.loc["cause_group", "auc"]
     assert results.loc["incident_code", "brier_gain_vs_group_low"] > 0
+
+
+def test_severity_by_code_matches_the_model():
+    delays = make_delays()
+    table = severity_by_code(delays)
+    assert table["delays"].sum() == len(delays)
+    assert table["severe"].sum() == delays["severe"].sum()
+    predicted = predict_from_causes(delays, delays)["incident_code"]
+    assert predicted.tolist() == pytest.approx(
+        delays["code"].map(table["estimate"]).tolist()
+    )

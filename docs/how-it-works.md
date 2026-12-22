@@ -37,7 +37,7 @@ TTC files + codebook                     Environment Canada weather
 
 ## What each file does
 
-All of these are in `src/ttc_delay/`.
+These are in `src/ttc_delay/`, except `app.py`, which is in the main folder.
 
 | File | Job |
 |---|---|
@@ -54,6 +54,7 @@ All of these are in `src/ttc_delay/`.
 | `weather.py` | Downloads weather and turns it into features |
 | `delay_probability.py` | Tests whether weather helps predict when delays begin |
 | `plot_delays.py` | Draws the charts in `reports/figures/` |
+| `app.py` | Interactive page for exploring severity by incident type |
 
 The commands to run each step are in the [pipeline reference](pipeline.md).
 
@@ -157,6 +158,50 @@ The lesson: the *ranking* of causes by risk is stable, but the exact *rates* dri
 - **Calibration:** whether things predicted at 30% really happen about 30% of the time.
 - **Data leakage:** using information you wouldn't have at prediction time.
 - **95% range:** a rough indication of how much a figure could vary by chance.
+
+## Practice questions for presenting
+
+Answer each one out loud in your own words first, then open the key points to check yourself.
+
+**1. Why isn't a zero-minute record the same as "no delay"?**
+
+<details><summary>Key points</summary>
+
+- Every row exists because something went wrong; zero minutes means it didn't hold up service.
+- When service runs normally, nobody writes a row.
+- So we built a table of every operating hour, to include the quiet ones.
+
+</details>
+
+**2. Why can't you use tomorrow's recorded weather?**
+
+<details><summary>Key points</summary>
+
+- It doesn't exist yet when the prediction is made, so using it is data leakage.
+- A weather *forecast* would be fair, but testing that needs archived forecasts.
+- We tested recorded weather as a best case, and it still didn't help.
+
+</details>
+
+**3. Why did you use groups to explain but exact codes to predict?**
+
+<details><summary>Key points</summary>
+
+- Nine groups are easy to read, but each one averages codes that behave differently.
+- On the 2026 test, exact codes reached an AUC of 0.76 and groups reached 0.67.
+- Rare codes borrow from their group's rate, because a few delays can't give a reliable rate.
+
+</details>
+
+**4. What went wrong in the 2026 test?**
+
+<details><summary>Key points</summary>
+
+- The model overestimated risk: it expected 17.4% of delays to become severe, and 14.8% did.
+- One medical code accounts for about 43% of the gap, and we don't know why its rate fell.
+- The ranking of causes held up, but the rates drifted, so a model in real use would need updating.
+
+</details>
 
 ## What comes next
 

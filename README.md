@@ -51,10 +51,22 @@ python -m src.ttc_delay.plot_delays
 
 The 2026 test has already been run, and its results are in [reports/final_test](reports/final_test/).
 
+## Explore the results
+
+A small Streamlit app shows how often each type of incident led to a severe delay:
+
+```bash
+pip install -e ".[app]"
+streamlit run app.py
+```
+
+It needs the incident table from the `load_data` step above.
+
 ## Project layout
 
-| Folder | Contents |
+| Path | Contents |
 |---|---|
+| `app.py` | The interactive explorer |
 | `src/ttc_delay/` | The code, one file per step |
 | `tests/` | Automated tests |
 | `data/raw/` | Original data files |
