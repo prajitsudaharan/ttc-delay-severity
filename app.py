@@ -39,17 +39,8 @@ HIGHLIGHTED_GROUPS = ["Fire, weather and debris", "Person at track level"]
 LABELS_LEFT = ["Passenger behaviour and security", "Staff and operations"]
 LABELS_ABOVE = ["Signals, track, power and communications"]
 LABELS_ABOVE_RIGHT = ["Fire, weather and debris"]
-# An original emblem, not the TTC logo.
-EMBLEM = f"""
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
-  <rect width="52" height="52" rx="12" fill="{ACCENT}"/>
-  <rect x="14" y="10" width="24" height="26" rx="6" fill="#ffffff"/>
-  <rect x="18" y="15" width="16" height="9" rx="2" fill="{ACCENT}"/>
-  <circle cx="19.5" cy="30" r="2" fill="{ACCENT}"/>
-  <circle cx="32.5" cy="30" r="2" fill="{ACCENT}"/>
-  <path d="M18 37 L14 43 M34 37 L38 43" stroke="#ffffff" stroke-width="3"
-        stroke-linecap="round"/>
-</svg>"""
+# An original, simplified map of the three lines studied, not the TTC's own.
+LOGO_PATH = Path(__file__).parent / "assets/logos/subway-map-logo.svg"
 STYLE = f"""
 <style>
 .stMainBlockContainer {{max-width: {PAGE_WIDTH}px; padding: 4.5rem 3rem 4rem}}
@@ -73,11 +64,12 @@ def show_chart(chart):
 
 
 def page_title():
-    # Streamlit strips inline SVG, so the emblem is embedded as an image.
-    source = "data:image/svg+xml;base64," + b64encode(EMBLEM.strip().encode()).decode()
+    # Streamlit strips inline SVG, so the logo is embedded as an image.
+    source = "data:image/svg+xml;base64," + b64encode(LOGO_PATH.read_bytes()).decode()
     st.html(
         '<div style="display:flex;align-items:center;gap:16px">'
-        f'<img src="{source}" width="52" height="52" alt="Subway train">'
+        f'<img src="{source}" width="60" height="60" alt="Map of Lines 1, 2 and 4" '
+        'style="border:1px solid #e2dcd1;border-radius:10px">'
         '<h1 style="margin:0;padding:0;font-size:2.5rem;font-weight:700">'
         "TTC Subway Delay Explorer</h1></div>"
     )
@@ -487,7 +479,11 @@ def trust_page():
     )
 
 
-st.set_page_config(page_title="TTC Subway Delay Explorer", layout="wide")
+st.set_page_config(
+    page_title="TTC Subway Delay Explorer",
+    page_icon=str(LOGO_PATH.with_suffix(".png")),
+    layout="wide",
+)
 # The style also stops lines of text getting too long on big screens.
 st.html(STYLE)
 page_title()

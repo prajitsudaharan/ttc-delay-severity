@@ -1,5 +1,7 @@
 # What makes a Toronto subway delay severe?
 
+![Simplified map of Toronto subway Lines 1, 2 and 4](assets/logos/subway-map-wide.png)
+
 Subway delays in Toronto are hard to predict from the time, line or weather. But once an incident happens, its cause says a lot about how serious the delay will be. Using TTC incident logs from 2024 and 2025, I built a model that estimates the chance of a delay reaching 15 minutes, then tested it once on 2026 data it had never seen.
 
 ![Frequency and severity of delays by cause group](reports/figures/severity_by_cause_group.png)
