@@ -49,7 +49,7 @@ EMBLEM = f"""
 </svg>"""
 STYLE = f"""
 <style>
-.stMainBlockContainer {{max-width: {PAGE_WIDTH}px; padding: 3rem 3rem 4rem}}
+.stMainBlockContainer {{max-width: {PAGE_WIDTH}px; padding: 4.5rem 3rem 4rem}}
 [class*="st-key-card"] {{
   background: #ffffff; border: 1px solid #e2dcd1; border-radius: 10px;
   padding: 1.25rem 1.5rem;
