@@ -57,6 +57,8 @@ STYLE = f"""
   background: #ffffff; border: 1px solid #e2dcd1; border-radius: 10px;
   padding: 1.25rem 1.5rem;
 }}
+.st-key-day_type button {{min-height: 3.25rem; cursor: pointer}}
+.st-key-day_type button p {{font-size: 1.1rem; font-weight: 600}}
 </style>"""
 MODEL_NAMES = {
     "overall_rate": "Same rate for every delay",
@@ -331,7 +333,7 @@ def hourly_chart(rates, color):
     )
     scale = alt.Scale(domain=[0, 0.6])
     band = base.mark_area(color=color, opacity=0.35).encode(
-        y=alt.Y("low:Q", scale=scale, title="Share of hours", axis=alt.Axis(format=".0%", tickCount=6)),
+        y=alt.Y("low:Q", scale=scale, title="Hours with a delay", axis=alt.Axis(format=".0%", tickCount=6)),
         y2="high:Q",
     )
     line = base.mark_line(
@@ -340,8 +342,8 @@ def hourly_chart(rates, color):
         y=alt.Y("rate:Q", scale=scale),
         tooltip=[
             alt.Tooltip("label:N", title="Hour starting"),
-            alt.Tooltip("rate:Q", title="Share of hours", format=".1%"),
-            alt.Tooltip("hours:Q", title="Hours observed", format=","),
+            alt.Tooltip("rate:Q", title="Hours with a delay", format=".1%"),
+            alt.Tooltip("hours:Q", title="Days counted", format=","),
         ],
     )
     return (band + line).properties(height=280)
@@ -363,22 +365,45 @@ def line_card(line, chosen):
         show_chart(hourly_chart(chosen, LINE_COLORS[line]))
 
 
+def reading_example(chosen, day_type):
+    """Put Line 1's highest point into words, so the charts are easy to read."""
+    if chosen.empty:
+        return
+    peak = chosen.loc[chosen["rate"].idxmax()]
+    days = "weekdays" if day_type == "Weekday" else "weekend days"
+    st.info(
+        f"**How to read the charts:** the {hour_label(peak['hour'])} point for Line 1 "
+        f"is at {peak['rate']:.0%}. That means a delay began during that hour on "
+        f"about {peak['rate'] * 100:.0f} of every 100 {days}."
+    )
+
+
 def patterns_page():
     st.header("When do delays begin?")
     st.write(
-        "The share of hours in which a delay of 5 or more minutes began, "
-        "in 2024 and 2025. All three charts use the same scale."
+        "How often a delay of 5 or more minutes began in each hour of the day, "
+        "based on 2024 and 2025. **Higher means delays were more common.**"
     )
     if missing(LINE_HOURS_PATH, "build_line_hours"):
         return
     rates = load_hourly_rates()
-    day_type = st.radio("Day", ["Weekday", "Weekend"], horizontal=True)
+    day_type = st.segmented_control(
+        "Choose the type of day",
+        ["Weekday", "Weekend"],
+        default="Weekday",
+        required=True,
+        format_func=lambda day: f"{day}s",
+        key="day_type",
+        width="stretch",
+    )
     rates = rates[rates["day_type"].eq(day_type)]
+    reading_example(rates[rates["line"].eq("YU")], day_type)
     for column, line in zip(st.columns(len(LINE_NAMES), gap="medium"), LINE_NAMES):
         with column:
             line_card(line, rates[rates["line"].eq(line)])
     st.caption(
-        "Shading: approximate 95% range. Hours after midnight count toward the "
+        "All three charts use the same scale. An hour with several delays counts "
+        "once. Shading: approximate 95% range. Hours after midnight count toward the "
         "previous day. Weekends start at 8 am, because only Saturday has earlier "
         "service. Line 4 has few recorded delays, and on some days no records at "
         "all, so its pattern is uncertain."

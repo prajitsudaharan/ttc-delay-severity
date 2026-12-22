@@ -79,7 +79,8 @@ def test_patterns_page_weights_hours_and_finds_the_peak(app):
     app.run()
     assert metrics(app)["Average across the day"] == "33%"
     assert metrics(app)["Highest hour"] == "8 am (50%)"
-    app.radio[0].set_value("Weekend").run()
+    assert "about 50 of every 100 weekdays" in app.info[0].value
+    app.button_group(key="day_type").set_value("Weekend").run()
     assert not app.exception
     assert "no hours to show" in app.info[0].value
 
