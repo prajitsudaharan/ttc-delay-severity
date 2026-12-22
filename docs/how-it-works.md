@@ -228,3 +228,7 @@ The planned analysis is complete. Possible extensions, none of them started:
 - Find out when the TTC records incident codes, which decides whether live forecasting is realistic.
 - Add more years, to study extreme weather and seasonal patterns properly.
 - Refit the model regularly, since the 2026 test showed that severity rates drift.
+
+## How to Deploy
+
+To deploy the streamlit application, enter "python -m streamlit run app.py" in the VS Code terminal, from the project folder. 
