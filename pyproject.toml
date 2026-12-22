@@ -2,7 +2,7 @@
 name = "ttc-delay-attribution"
 version = "0.1.0"
 requires-python = ">=3.10"
-dependencies = ["pandas>=2.0", "openpyxl>=3.1", "scikit-learn>=1.4", "matplotlib>=3.8"]
+dependencies = ["pandas>=2.0,<4", "openpyxl>=3.1", "scikit-learn>=1.4,<1.14", "matplotlib>=3.8"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

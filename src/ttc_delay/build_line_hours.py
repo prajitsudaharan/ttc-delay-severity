@@ -26,7 +26,7 @@ def is_operating_hour(timestamps):
     start later, are not handled yet.
     """
     hour = timestamps.dt.hour
-    first_hour = timestamps.dt.dayofweek.eq(6).map({True: 8, False: 5})
+    first_hour = timestamps.dt.day_of_week.eq(6).map({True: 8, False: 5})
     return hour.le(1) | hour.ge(first_hour)
 
 

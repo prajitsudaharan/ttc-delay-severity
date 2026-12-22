@@ -55,7 +55,7 @@ All of these are in `src/ttc_delay/`.
 | `delay_probability.py` | Tests whether weather helps predict when delays begin |
 | `plot_delays.py` | Draws the charts in `reports/figures/` |
 
-The commands to run each step are in the [README](../README.md).
+The commands to run each step are in the [pipeline reference](pipeline.md).
 
 ## Key decisions, and why
 
@@ -160,5 +160,8 @@ The lesson: the *ranking* of causes by risk is stable, but the exact *rates* dri
 
 ## What comes next
 
-1. Write up the findings for a reader who is new to the project.
-2. Review the repository from a visitor's point of view: setup steps, README order, and file names.
+The planned analysis is complete. Possible extensions, none of them started:
+
+- Find out when the TTC records incident codes, which decides whether live forecasting is realistic.
+- Add more years, to study extreme weather and seasonal patterns properly.
+- Refit the model regularly, since the 2026 test showed that severity rates drift.

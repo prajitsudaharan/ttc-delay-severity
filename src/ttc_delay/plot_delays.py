@@ -40,7 +40,7 @@ def rate_by_hour(line_hours):
     only Saturday has service then.
     """
     data = line_hours.copy()
-    service_day = (data["hour_start"] - pd.Timedelta(hours=5)).dt.dayofweek
+    service_day = (data["hour_start"] - pd.Timedelta(hours=5)).dt.day_of_week
     data["day_type"] = np.where(service_day.ge(5), "Weekend", "Weekday")
     data = data[~(data["day_type"].eq("Weekend") & data["hour"].between(5, 7))]
     rates = (

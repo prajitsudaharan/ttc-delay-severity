@@ -29,7 +29,7 @@ FEATURE_SETS = {
 
 def calendar_matrix(table):
     """Line-by-hour, line-by-weekend and month indicators."""
-    service_day = (table["hour_start"] - pd.Timedelta(hours=5)).dt.dayofweek
+    service_day = (table["hour_start"] - pd.Timedelta(hours=5)).dt.day_of_week
     weekend = np.where(service_day.ge(5), "weekend", "weekday")
     keys = pd.DataFrame(
         {

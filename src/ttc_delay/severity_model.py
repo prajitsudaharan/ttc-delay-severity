@@ -88,8 +88,8 @@ def forward_predictions(delays):
     for start, end in zip(FOLD_STARTS, [*FOLD_STARTS[1:], HOLDOUT_START]):
         fit = delays[delays["date"].lt(start)]
         new = delays[delays["date"].ge(start) & delays["date"].lt(end)]
-        fold = new.join(predict_from_causes(fit, new), rsuffix="_rate")
-        fold = fold.rename(columns={"cause_group_rate": "cause_group_prediction"})
+        rates = predict_from_causes(fit, new)
+        fold = new.join(rates.rename(columns={"cause_group": "cause_group_prediction"}))
         fold["code_time_and_place"] = predict_with_context(fit, new)
         folds.append(fold)
     return pd.concat(folds, ignore_index=True)
