@@ -13,6 +13,22 @@ The TTC publishes a log of subway incidents. This project asks two questions:
 
 The second question is the main focus, because the data describes incidents directly and that is where the signal is.
 
+## How the project changed, and why
+
+**The original idea** was to predict subway delays from weather, time and location, in two stages: first the chance of a delay, then how long it would last.
+
+| What we tried | What we found | What we did |
+|---|---|---|
+| Use zero-minute records as "no delay" examples | They are incidents too, not normal service | Built a table of every operating hour |
+| Predict when delays begin from line, hour, weekend and month | Weak signal (AUC 0.58) | Kept it as a documented result |
+| Add weather | No measurable improvement, even with the weather actually recorded | Reported that it didn't help |
+| Predict which delays become severe | Time and place barely helped, but cause did (AUC about 0.75 in a first check) | Made severity and causes the main focus |
+| Combine codes into groups | Easier to read, but less accurate | Used groups to explain and exact codes to predict |
+
+**Simpler tools were enough.** The original plan mentioned XGBoost and SHAP, a method for explaining complex models. The final severity model is a table of rates by incident code, adjusted for rare codes. Adding time and place through a larger model didn't improve it, and a table can be read directly without a separate explanation method.
+
+**In one sentence:** we tested the original idea, found that the evidence didn't support it, and followed what the data showed.
+
 ## How the data flows
 
 ```
