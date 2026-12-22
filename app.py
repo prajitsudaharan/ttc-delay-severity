@@ -1,5 +1,6 @@
 """Interactive explorer for the TTC delay project. Run: streamlit run app.py"""
 
+from base64 import b64encode
 from pathlib import Path
 
 import altair as alt
@@ -22,7 +23,7 @@ INCIDENTS_PATH = Path("data/processed/ttc-subway-2024-2026.csv")
 LINE_HOURS_PATH = Path("data/processed/modeling/line_hours.csv")
 FINAL_TEST_PATH = Path("reports/final_test")
 FEW_DELAYS = 20
-BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#9c9c9c"
+ACCENT, GRAY = "#c8102e", "#9c9c9c"
 PAGE_WIDTH = 1280  # Pixels. Raise it to spread the page out further.
 SIDE_BY_SIDE = [1, 2]  # Width of the left column compared with the chart.
 INK = "#5f5f5f"  # Chart lines and labels. Chosen for the light theme; dim on dark pages.
@@ -34,6 +35,26 @@ HIGHLIGHTED_GROUPS = ["Fire, weather and debris", "Person at track level"]
 LABELS_LEFT = ["Passenger behaviour and security", "Staff and operations"]
 LABELS_ABOVE = ["Signals, track, power and communications"]
 LABELS_ABOVE_RIGHT = ["Fire, weather and debris"]
+ALL_GROUPS = "All cause groups"
+# An original emblem, not the TTC logo.
+EMBLEM = f"""
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
+  <rect width="52" height="52" rx="12" fill="{ACCENT}"/>
+  <rect x="14" y="10" width="24" height="26" rx="6" fill="#ffffff"/>
+  <rect x="18" y="15" width="16" height="9" rx="2" fill="{ACCENT}"/>
+  <circle cx="19.5" cy="30" r="2" fill="{ACCENT}"/>
+  <circle cx="32.5" cy="30" r="2" fill="{ACCENT}"/>
+  <path d="M18 37 L14 43 M34 37 L38 43" stroke="#ffffff" stroke-width="3"
+        stroke-linecap="round"/>
+</svg>"""
+STYLE = f"""
+<style>
+.stMainBlockContainer {{max-width: {PAGE_WIDTH}px; padding: 3rem 3rem 4rem}}
+[class*="st-key-card"] {{
+  background: #ffffff; border: 1px solid #e2dcd1; border-radius: 10px;
+  padding: 1.25rem 1.5rem;
+}}
+</style>"""
 MODEL_NAMES = {
     "overall_rate": "Same rate for every delay",
     "group_rate": "Cause group",
@@ -41,14 +62,20 @@ MODEL_NAMES = {
 }
 
 
+def show_chart(chart):
+    """Draw a chart that lets the card behind it show through."""
+    st.altair_chart(chart.configure(background="transparent"))
+
+
 def page_title():
-    """Title with a thin strip in the three line colours."""
-    st.title("TTC subway delay explorer")
-    strip = "".join(
-        f'<div style="flex:1;background:{color}"></div>'
-        for color in LINE_COLORS.values()
+    # Streamlit strips inline SVG, so the emblem is embedded as an image.
+    source = "data:image/svg+xml;base64," + b64encode(EMBLEM.strip().encode()).decode()
+    st.html(
+        '<div style="display:flex;align-items:center;gap:16px">'
+        f'<img src="{source}" width="52" height="52" alt="Subway train">'
+        '<h1 style="margin:0;padding:0;font-size:2.5rem;font-weight:700">'
+        "TTC Subway Delay Explorer</h1></div>"
     )
-    st.html(f'<div style="display:flex;height:4px;max-width:180px">{strip}</div>')
 
 
 def line_badge(line):
@@ -88,7 +115,7 @@ def overview_chart(table):
     data.loc[data["cause_group"].isin(LABELS_LEFT), "side"] = "left"
     data.loc[data["cause_group"].isin(LABELS_ABOVE), "side"] = "above"
     data.loc[data["cause_group"].isin(LABELS_ABOVE_RIGHT), "side"] = "above right"
-    color = alt.condition("datum.highlight", alt.value(BLUE), alt.value(GRAY))
+    color = alt.condition("datum.highlight", alt.value(ACCENT), alt.value(GRAY))
     x = alt.X(
         "delays:Q",
         title="Number of delays of 5+ minutes",
@@ -132,28 +159,36 @@ def overview_chart(table):
         + labels("left", "severe_share", align="right", dx=-10)
         + labels("above", "high", align="center", dy=-8)
         + labels("above right", "high", align="left", dx=-4, dy=-8)
-    ).properties(height=440)
+    ).properties(height=370)
 
 
 def overview_page():
-    st.header("The cause of a delay says the most about how bad it gets")
     st.write(
-        "Fires, bad weather, debris and people at track level account for few "
-        "delays, but those delays are the most likely to last 15 minutes or more."
+        "This project studies about 80,000 TTC subway incident records to find out "
+        "what makes a delay serious. Its purpose is to show which causes tend to "
+        "lead to long delays, so riders and planners can see where the most time is "
+        "lost."
     )
     if missing(INCIDENTS_PATH, "load_data"):
         return
     table, severe_share, minutes_share = load_overview()
 
-    left, right = st.columns(SIDE_BY_SIDE, gap="large")
-    left.metric("Delays of 5+ min that reach 15 min", f"{severe_share:.0%}")
-    left.metric("Their share of the minutes lost", f"{minutes_share:.0%}")
-    left.write("A small share of delays accounts for almost half of the lost time.")
-    right.altair_chart(overview_chart(table))
-    st.caption(
-        "Delays by cause group, 2024 and 2025. Vertical lines show an approximate "
-        "95% range. Hover over a point for its numbers."
-    )
+    with st.container(key="card_overview"):
+        st.subheader("The cause of a delay says the most about how bad it gets")
+        left, right = st.columns([1, 2.6], gap="medium")
+        left.metric("Delays of 5+ min that reach 15 min", f"{severe_share:.0%}")
+        left.metric("Their share of the minutes lost", f"{minutes_share:.0%}")
+        left.write(
+            "Fires, bad weather, debris and people at track level (in red) account "
+            "for few delays, but those delays are the most likely to last 15 "
+            "minutes or more."
+        )
+        with right:
+            show_chart(overview_chart(table))
+        st.caption(
+            "Delays by cause group, 2024 and 2025. Vertical lines show an "
+            "approximate 95% range. Hover over a point for its numbers."
+        )
 
 
 @st.cache_data
@@ -172,25 +207,17 @@ def comparison_chart(row):
     )
     base = alt.Chart(bars).encode(
         y=alt.Y("label:N", sort=None, title=None, axis=alt.Axis(labelLimit=200)),
-        x=alt.X(
-            "share:Q",
-            title="Estimated share reaching 15+ minutes",
-            scale=alt.Scale(domain=[0, 1]),
-            axis=alt.Axis(format=".0%", tickCount=5),
-        ),
-        tooltip=[
-            alt.Tooltip("label:N", title="Compared"),
-            alt.Tooltip("share:Q", title="Share", format=".1%"),
-        ],
+        # Every bar is labelled, so the axis itself is not needed.
+        x=alt.X("share:Q", axis=None, scale=alt.Scale(domain=[0, 1])),
     )
     color = alt.condition(
-        alt.datum.label == "This incident type",
-        alt.value(BLUE),
-        alt.value(GRAY),
+        alt.datum.label == "This incident type", alt.value(ACCENT), alt.value(GRAY)
     )
-    return base.mark_bar(size=24, cornerRadiusEnd=4).encode(color=color).properties(
-        height=240
+    marks = base.mark_bar(size=24, cornerRadiusEnd=4).encode(color=color)
+    values = base.mark_text(align="left", dx=8, fontSize=14, color=INK).encode(
+        text=alt.Text("share:Q", format=".1%")
     )
+    return (marks + values).properties(height=200)
 
 
 def missing(path, command):
@@ -223,21 +250,26 @@ def severity_page():
         return f"{description} ({code})"
 
     left, right = st.columns(SIDE_BY_SIDE, gap="large")
+    group = left.selectbox(
+        "Cause group", [ALL_GROUPS, *sorted(table["cause_group"].unique())]
+    )
+    choices = table if group == ALL_GROUPS else table[table["cause_group"].eq(group)]
     code = left.selectbox(
         "Incident type",
-        table.sort_values("delays", ascending=False).index,
+        choices.sort_values("delays", ascending=False).index,
         format_func=label,
         help="Most common first. Type to search.",
     )
     row = table.loc[code]
     delays, severe = int(row["delays"]), int(row["severe"])
 
-    left.caption(f"Cause group: {row['cause_group']}")
-    left.metric("Estimated share reaching 15+ min", f"{row['estimate']:.1%}")
     left.metric("Past delays of 5+ min", f"{delays:,}")
     left.metric("Of those, reached 15+ min", f"{severe:,}")
 
-    right.altair_chart(comparison_chart(row))
+    with right.container(key="card_severity"):
+        st.markdown("**Estimated share reaching 15+ minutes**")
+        show_chart(comparison_chart(row))
+        st.caption(f"Cause group: {row['cause_group']}")
 
     if delays < FEW_DELAYS:
         right.warning(
@@ -276,7 +308,9 @@ def hourly_chart(rates, color):
             "label:N",
             sort=[hour_label(hour) for hour in SERVICE_HOURS],
             title=None,
-            axis=alt.Axis(labelAngle=0, labelOverlap=True),
+            axis=alt.Axis(
+                labelAngle=0, values=["5 am", "10 am", "3 pm", "8 pm", "1 am"]
+            ),
         )
     )
     scale = alt.Scale(domain=[0, 0.6])
@@ -294,44 +328,45 @@ def hourly_chart(rates, color):
             alt.Tooltip("hours:Q", title="Hours observed", format=","),
         ],
     )
-    return (band + line).properties(height=380)
+    return (band + line).properties(height=280)
+
+
+def line_card(line, chosen):
+    """Show one line's average, highest hour and hourly pattern."""
+    with st.container(key=f"card_{line}"):
+        line_badge(line)
+        if chosen.empty:
+            st.info("There are no hours to show for this choice.")
+            return
+        average = (chosen["rate"] * chosen["hours"]).sum() / chosen["hours"].sum()
+        peak = chosen.loc[chosen["rate"].idxmax()]
+        st.metric("Average across the day", f"{average:.0%}")
+        st.metric(
+            "Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})"
+        )
+        show_chart(hourly_chart(chosen, LINE_COLORS[line]))
 
 
 def patterns_page():
     st.header("When do delays begin?")
     st.write(
         "The share of hours in which a delay of 5 or more minutes began, "
-        "in 2024 and 2025."
+        "in 2024 and 2025. All three charts use the same scale."
     )
     if missing(LINE_HOURS_PATH, "build_line_hours"):
         return
     rates = load_hourly_rates()
-
-    left, right = st.columns(SIDE_BY_SIDE, gap="large")
-    line = left.selectbox("Line", list(LINE_NAMES), format_func=LINE_NAMES.get)
-    day_type = left.radio("Day", ["Weekday", "Weekend"], horizontal=True)
-    chosen = rates[rates["line"].eq(line) & rates["day_type"].eq(day_type)]
-    if chosen.empty:
-        right.info("There are no hours to show for this choice.")
-        return
-
-    average = (chosen["rate"] * chosen["hours"]).sum() / chosen["hours"].sum()
-    peak = chosen.loc[chosen["rate"].idxmax()]
-    left.metric("Average across the day", f"{average:.0%}")
-    left.metric("Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})")
-    with right:
-        line_badge(line)
-        st.altair_chart(hourly_chart(chosen, LINE_COLORS[line]))
-        st.caption(
-            "Shading: approximate 95% range. Hours after midnight count toward the "
-            "previous day. Weekends start at 8 am, because only Saturday has earlier "
-            "service."
-        )
-    if line == "SHP":
-        right.info(
-            "Line 4 has few recorded delays, and on some days no records at all, so "
-            "its pattern is uncertain."
-        )
+    day_type = st.radio("Day", ["Weekday", "Weekend"], horizontal=True)
+    rates = rates[rates["day_type"].eq(day_type)]
+    for column, line in zip(st.columns(len(LINE_NAMES), gap="medium"), LINE_NAMES):
+        with column:
+            line_card(line, rates[rates["line"].eq(line)])
+    st.caption(
+        "Shading: approximate 95% range. Hours after midnight count toward the "
+        "previous day. Weekends start at 8 am, because only Saturday has earlier "
+        "service. Line 4 has few recorded delays, and on some days no records at "
+        "all, so its pattern is uncertain."
+    )
 
 
 def band_label(interval):
@@ -353,11 +388,11 @@ def calibration_chart(bands):
         .encode(
             x=alt.X("band:N", sort=list(labels), title="Predicted risk", axis=alt.Axis(labelAngle=0)),
             xOffset=alt.XOffset("kind:N", sort=["Predicted", "Actual"]),
-            y=alt.Y("share:Q", title="Reached 15+ minutes", axis=alt.Axis(format=".0%")),
+            y=alt.Y("share:Q", title="Reached 15+ minutes", axis=alt.Axis(format=".0%", tickCount=5)),
             color=alt.Color(
                 "kind:N",
                 title=None,
-                scale=alt.Scale(domain=["Predicted", "Actual"], range=[BLUE, ORANGE]),
+                scale=alt.Scale(domain=["Predicted", "Actual"], range=[GRAY, ACCENT]),
                 legend=alt.Legend(orient="top"),
             ),
             tooltip=[
@@ -386,9 +421,9 @@ def trust_page():
     left.metric("AUC (0.5 is guessing)", f"{model['auc']:.2f}")
     left.metric("Predicted severe", f"{model['mean_prediction']:.1%}")
     left.metric("Actually severe", f"{model['actual_rate']:.1%}")
-    with right:
+    with right.container(key="card_trust"):
         st.subheader("Did the predicted risk match what happened?")
-        st.altair_chart(
+        show_chart(
             calibration_chart(pd.read_csv(FINAL_TEST_PATH / "calibration.csv"))
         )
 
@@ -411,12 +446,9 @@ def trust_page():
     )
 
 
-st.set_page_config(page_title="TTC delay explorer", layout="wide")
-# Use the wide layout, but stop lines of text getting too long on big screens.
-st.html(
-    f"<style>.stMainBlockContainer {{max-width: {PAGE_WIDTH}px; "
-    "padding: 3.5rem 3rem 4rem}</style>"
-)
+st.set_page_config(page_title="TTC Subway Delay Explorer", layout="wide")
+# The style also stops lines of text getting too long on big screens.
+st.html(STYLE)
 page_title()
 overview_tab, severity_tab, patterns_tab, trust_tab = st.tabs(
     ["Overview", "Severity", "Delay patterns", "How far to trust it"]

@@ -1,11 +1,11 @@
 # Look and feel of the app. Restart it after editing this file.
 [theme]
 base = "light"
-primaryColor = "#1f1f1f"
-backgroundColor = "#ffffff"
-secondaryBackgroundColor = "#f5f5f3"
+primaryColor = "#c8102e"
+backgroundColor = "#f7f4ee"
+secondaryBackgroundColor = "#efeae1"
 textColor = "#1f1f1f"
-borderColor = "#dededa"
+borderColor = "#e2dcd1"
 baseRadius = "small"
 
 [client]

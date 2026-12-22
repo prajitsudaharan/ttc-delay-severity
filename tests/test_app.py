@@ -68,6 +68,18 @@ def app(tmp_path, monkeypatch):
     return AppTest.from_file(str(path), default_timeout=60)
 
 
+def pick(app, label):
+    return next(box for box in app.selectbox if box.label == label)
+
+
+def test_cause_group_narrows_the_incident_list(app):
+    app.run()
+    assert len(pick(app, "Incident type").options) == 2
+    pick(app, "Cause group").select("Signals").run()
+    assert not app.exception
+    assert pick(app, "Incident type").options == ["Unidentified code B"]
+
+
 def test_page_shows_counts_without_2026(app):
     app.run()
     assert not app.exception
@@ -85,7 +97,7 @@ def test_overview_measures_severe_delays_and_their_minutes(app):
 
 def test_rare_type_shows_a_warning(app):
     app.run()
-    app.selectbox[0].select("B").run()
+    pick(app, "Incident type").select("B").run()
     assert not app.exception
     assert metrics(app)["Past delays of 5+ min"] == "3"
     assert "Only 3 past delays" in app.warning[0].value
