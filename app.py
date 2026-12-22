@@ -16,13 +16,17 @@ from src.ttc_delay.cause_groups import (
 )
 from src.ttc_delay.delay_probability import HOLDOUT_START
 from src.ttc_delay.plot_delays import LINE_NAMES, SERVICE_HOURS, rate_by_hour
-from src.ttc_delay.severity_model import prepare_delays, severity_by_code
+from src.ttc_delay.severity_model import (
+    combine_rare_codes,
+    prepare_delays,
+    severity_by_code,
+)
 
 
 INCIDENTS_PATH = Path("data/processed/ttc-subway-2024-2026.csv")
 LINE_HOURS_PATH = Path("data/processed/modeling/line_hours.csv")
 FINAL_TEST_PATH = Path("reports/final_test")
-FEW_DELAYS = 20
+COMMON_TYPE = 50  # Types with fewer delays are combined on the severity page.
 ACCENT, GRAY = "#c8102e", "#9c9c9c"
 PAGE_WIDTH = 1280  # Pixels. Raise it to spread the page out further.
 SIDE_BY_SIDE = [1, 2]  # Width of the left column compared with the chart.
@@ -35,7 +39,6 @@ HIGHLIGHTED_GROUPS = ["Fire, weather and debris", "Person at track level"]
 LABELS_LEFT = ["Passenger behaviour and security", "Staff and operations"]
 LABELS_ABOVE = ["Signals, track, power and communications"]
 LABELS_ABOVE_RIGHT = ["Fire, weather and debris"]
-ALL_GROUPS = "All cause groups"
 # An original emblem, not the TTC logo.
 EMBLEM = f"""
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 52 52">
@@ -195,29 +198,38 @@ def overview_page():
 def load_severity():
     incidents, groups = load_incidents()
     table = severity_by_code(prepare_delays(incidents, groups))
-    return table.join(groups.set_index("code")["description"])
+    # The TTC codebook misspells "Police"; correct it on screen only.
+    names = groups.set_index("code")["description"].str.replace("Polce", "Police")
+    return table.join(names)
 
 
-def comparison_chart(row):
-    bars = pd.DataFrame(
-        {
-            "label": ["This incident type", "Its cause group", "All delays"],
-            "share": [row["estimate"], row["group_rate"], row["overall_rate"]],
-        }
+def types_chart(types, overall_rate):
+    """Bars for each incident type, red where the risk is above average."""
+    data = types.assign(above=types["estimate"].gt(overall_rate))
+    top = data["estimate"].max() * 1.15
+    x = alt.X("estimate:Q", axis=None, scale=alt.Scale(domain=[0, top]))
+    base = alt.Chart(data).encode(
+        y=alt.Y(
+            "description:N",
+            sort=list(data["description"]),
+            title=None,
+            axis=alt.Axis(labelLimit=340, labelFontSize=13),
+        ),
+        x=x,
+        tooltip=[
+            alt.Tooltip("description:N", title="Incident type"),
+            alt.Tooltip("estimate:Q", title="Estimated share", format=".1%"),
+            alt.Tooltip("delays:Q", title="Delays of 5+ minutes", format=","),
+            alt.Tooltip("severe:Q", title="Reached 15+ minutes", format=","),
+        ],
     )
-    base = alt.Chart(bars).encode(
-        y=alt.Y("label:N", sort=None, title=None, axis=alt.Axis(labelLimit=200)),
-        # Every bar is labelled, so the axis itself is not needed.
-        x=alt.X("share:Q", axis=None, scale=alt.Scale(domain=[0, 1])),
+    bars = base.mark_bar(size=20, cornerRadiusEnd=4).encode(
+        color=alt.condition("datum.above", alt.value(ACCENT), alt.value(GRAY))
     )
-    color = alt.condition(
-        alt.datum.label == "This incident type", alt.value(ACCENT), alt.value(GRAY)
+    values = base.mark_text(align="left", dx=8, fontSize=13, color=INK).encode(
+        text=alt.Text("estimate:Q", format=".1%")
     )
-    marks = base.mark_bar(size=24, cornerRadiusEnd=4).encode(color=color)
-    values = base.mark_text(align="left", dx=8, fontSize=14, color=INK).encode(
-        text=alt.Text("share:Q", format=".1%")
-    )
-    return (marks + values).properties(height=200)
+    return (bars + values).properties(height=60 + 38 * len(data))
 
 
 def missing(path, command):
@@ -234,55 +246,42 @@ def missing(path, command):
 def severity_page():
     st.header("How serious do delays get?")
     st.write(
-        "Choose an incident type to see how often past delays like it, lasting at "
-        "least 5 minutes, went on to reach 15 minutes. This describes delays from "
-        "2024 and 2025. **It is not a live forecast.**"
+        "Choose a cause to see how often its past delays, lasting at least 5 "
+        "minutes, went on to reach 15 minutes. This describes delays from 2024 and "
+        "2025. **It is not a live forecast.**"
     )
     if missing(INCIDENTS_PATH, "load_data"):
         return
 
     table = load_severity()
-
-    def label(code):
-        description = table.loc[code, "description"]
-        if description == "Not in codebook":
-            return f"Unidentified code {code}"
-        return f"{description} ({code})"
-
+    totals = table.groupby("cause_group")["delays"].sum()
     left, right = st.columns(SIDE_BY_SIDE, gap="large")
     group = left.selectbox(
-        "Cause group", [ALL_GROUPS, *sorted(table["cause_group"].unique())]
+        "Cause", totals.sort_values(ascending=False).index, help="Most common first."
     )
-    choices = table if group == ALL_GROUPS else table[table["cause_group"].eq(group)]
-    code = left.selectbox(
-        "Incident type",
-        choices.sort_values("delays", ascending=False).index,
-        format_func=label,
-        help="Most common first. Type to search.",
-    )
-    row = table.loc[code]
-    delays, severe = int(row["delays"]), int(row["severe"])
-
+    chosen = table[table["cause_group"].eq(group)]
+    delays, severe = chosen["delays"].sum(), chosen["severe"].sum()
+    overall_rate = chosen["overall_rate"].iloc[0]
+    left.metric("Share reaching 15+ min", f"{severe / delays:.1%}")
     left.metric("Past delays of 5+ min", f"{delays:,}")
     left.metric("Of those, reached 15+ min", f"{severe:,}")
 
     with right.container(key="card_severity"):
-        st.markdown("**Estimated share reaching 15+ minutes**")
-        show_chart(comparison_chart(row))
-        st.caption(f"Cause group: {row['cause_group']}")
-
-    if delays < FEW_DELAYS:
-        right.warning(
-            f"Only {delays} past delay{'s' if delays != 1 else ''} of this type, so "
-            "the estimate leans mostly on its cause group."
+        st.markdown("**Estimated share reaching 15+ minutes, by incident type**")
+        types = combine_rare_codes(chosen, COMMON_TYPE)
+        show_chart(types_chart(types, overall_rate))
+        st.caption(
+            f"Red: above the {overall_rate:.0%} average for all delays. Types with "
+            f"fewer than {COMMON_TYPE} delays are combined. Hover over a bar for its "
+            "numbers."
         )
     with right.expander("How to read this"):
         st.markdown(
             "- **Why it isn't a forecast.** Incident codes may be recorded or "
             "changed after an incident ends.\n"
-            "- **The estimate can differ from the raw share.** Each type is blended "
-            "with its cause group, and types with fewer delays lean on it more.\n"
-            "- **It may run high.** When tested on 2026 data, the model expected "
+            "- **Estimates can differ from the raw share.** Each type is blended "
+            "with its cause, and types with fewer delays lean on it more.\n"
+            "- **They may run high.** When tested on 2026 data, the model expected "
             "17.4% of delays to become severe, and 14.8% did."
         )
 

@@ -139,6 +139,8 @@ Once an incident has happened, the exact code predicts whether the delay will re
 
 The group average is too low for the serious codes and too high for the mild ones. In testing, the nine groups gave only about half of the improvement over the baseline that exact codes gave (AUC 0.67 against 0.74). This is also why passenger alarms (0.2%) were kept out of the medical group.
 
+The app follows the same idea. It shows each group's common incident types and combines those with fewer than 50 delays into one bar. This only tidies the display: the model still uses every exact code.
+
 So we use **groups to explain** the results, because nine categories are easy to read, and **exact codes to predict**, because they keep the detail.
 
 **The final test on 2026**

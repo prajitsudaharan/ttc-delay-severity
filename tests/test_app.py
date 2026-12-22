@@ -68,39 +68,11 @@ def app(tmp_path, monkeypatch):
     return AppTest.from_file(str(path), default_timeout=60)
 
 
-def pick(app, label):
-    return next(box for box in app.selectbox if box.label == label)
-
-
-def test_cause_group_narrows_the_incident_list(app):
-    app.run()
-    assert len(pick(app, "Incident type").options) == 2
-    pick(app, "Cause group").select("Signals").run()
-    assert not app.exception
-    assert pick(app, "Incident type").options == ["Unidentified code B"]
-
-
-def test_page_shows_counts_without_2026(app):
-    app.run()
-    assert not app.exception
-    assert metrics(app)["Past delays of 5+ min"] == "40"
-    assert metrics(app)["Of those, reached 15+ min"] == "10"
-    assert not app.warning
-
-
 def test_overview_measures_severe_delays_and_their_minutes(app):
     app.run()
     # 10 of 43 delays are severe: 200 of 401 minutes.
     assert metrics(app)["Delays of 5+ min that reach 15 min"] == "23%"
     assert metrics(app)["Their share of the minutes lost"] == "50%"
-
-
-def test_rare_type_shows_a_warning(app):
-    app.run()
-    pick(app, "Incident type").select("B").run()
-    assert not app.exception
-    assert metrics(app)["Past delays of 5+ min"] == "3"
-    assert "Only 3 past delays" in app.warning[0].value
 
 
 def test_patterns_page_weights_hours_and_finds_the_peak(app):
@@ -123,3 +95,16 @@ def test_missing_data_shows_instructions(app, tmp_path):
     app.run()
     assert not app.exception
     assert "hasn't been built" in app.error[0].value
+
+
+def test_severity_page_leaves_out_2026_and_follows_the_chosen_cause(app):
+    app.run()
+    assert not app.exception
+    # Most common cause first; five more "A" delays in 2026 are not counted.
+    assert app.selectbox[0].options == ["Medical", "Signals"]
+    assert metrics(app)["Past delays of 5+ min"] == "40"
+    assert metrics(app)["Of those, reached 15+ min"] == "10"
+    assert metrics(app)["Share reaching 15+ min"] == "25.0%"
+    app.selectbox[0].select("Signals").run()
+    assert not app.exception
+    assert metrics(app)["Past delays of 5+ min"] == "3"

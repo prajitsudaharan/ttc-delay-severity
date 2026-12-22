@@ -4,6 +4,7 @@ import pytest
 
 from src.ttc_delay.severity_model import (
     SHRINKAGE,
+    combine_rare_codes,
     forward_predictions,
     predict_from_causes,
     prepare_delays,
@@ -98,3 +99,20 @@ def test_severity_by_code_matches_the_model():
     assert predicted.tolist() == pytest.approx(
         delays["code"].map(table["estimate"]).tolist()
     )
+
+
+def test_combining_rare_codes_keeps_every_delay():
+    table = pd.DataFrame(
+        {
+            "description": ["Common", "Rare 1", "Rare 2"],
+            "delays": [100, 10, 30],
+            "severe": [20, 5, 3],
+            "estimate": [0.2, 0.4, 0.2],
+        }
+    )
+    result = combine_rare_codes(table, 50)
+    assert result["description"].tolist() == ["Common", "Less common types (2)"]
+    assert result["delays"].tolist() == [100, 40]
+    assert result["severe"].sum() == table["severe"].sum()
+    assert result["estimate"].tolist() == pytest.approx([0.2, 0.25])
+    assert len(combine_rare_codes(table, 1)) == 3

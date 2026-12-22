@@ -88,6 +88,30 @@ def severity_by_code(delays):
     return table
 
 
+def combine_rare_codes(table, minimum):
+    """Pool codes with few delays into one row, for display only.
+
+    The pooled estimate is the average of the codes' own estimates, weighted by
+    their delays, so the model itself is unchanged.
+    """
+    common = table[table["delays"].ge(minimum)]
+    rare = table[table["delays"].lt(minimum)]
+    rows = common.sort_values("estimate", ascending=False)[
+        ["description", "delays", "severe", "estimate"]
+    ]
+    if rare.empty:
+        return rows.reset_index(drop=True)
+    pooled = pd.DataFrame(
+        {
+            "description": [f"Less common types ({len(rare)})"],
+            "delays": [rare["delays"].sum()],
+            "severe": [rare["severe"].sum()],
+            "estimate": [np.average(rare["estimate"], weights=rare["delays"])],
+        }
+    )
+    return pd.concat([rows, pooled], ignore_index=True)
+
+
 def predict_with_context(fit, new):
     columns = ["cause_group", "code", *CONTEXT]
     fit_matrix = pd.get_dummies(fit[columns].astype(str), dtype=float)
