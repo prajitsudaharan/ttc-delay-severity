@@ -5,7 +5,7 @@ requires-python = ">=3.10"
 dependencies = ["pandas>=2.0,<4", "openpyxl>=3.1", "scikit-learn>=1.4,<1.14", "matplotlib>=3.8"]
 
 [project.optional-dependencies]
-app = ["streamlit>=1.40"]
+app = ["streamlit>=1.46"]
 test = ["pytest>=8"]
 
 [tool.pytest.ini_options]

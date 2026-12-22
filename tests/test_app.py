@@ -7,6 +7,10 @@ pytest.importorskip("streamlit")
 from streamlit.testing.v1 import AppTest
 
 
+def metrics(app):
+    return {metric.label: metric.value for metric in app.metric}
+
+
 @pytest.fixture
 def app(tmp_path, monkeypatch):
     """Run the app in a folder holding a small, made-up incident table."""
@@ -67,20 +71,24 @@ def app(tmp_path, monkeypatch):
 def test_page_shows_counts_without_2026(app):
     app.run()
     assert not app.exception
-    assert [metric.value for metric in app.metric][1:3] == ["40", "10"]
+    assert metrics(app)["Past delays of 5+ min"] == "40"
+    assert metrics(app)["Of those, reached 15+ min"] == "10"
     assert not app.warning
+
+
+def test_overview_measures_severe_delays_and_their_minutes(app):
+    app.run()
+    # 10 of 43 delays are severe: 200 of 401 minutes.
+    assert metrics(app)["Delays of 5+ min that reach 15 min"] == "23%"
+    assert metrics(app)["Their share of the minutes lost"] == "50%"
 
 
 def test_rare_type_shows_a_warning(app):
     app.run()
     app.selectbox[0].select("B").run()
     assert not app.exception
-    assert app.metric[1].value == "3"
+    assert metrics(app)["Past delays of 5+ min"] == "3"
     assert "Only 3 past delays" in app.warning[0].value
-
-
-def metrics(app):
-    return {metric.label: metric.value for metric in app.metric}
 
 
 def test_patterns_page_weights_hours_and_finds_the_peak(app):

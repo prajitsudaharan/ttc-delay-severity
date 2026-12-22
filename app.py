@@ -6,7 +6,13 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 
-from src.ttc_delay.cause_groups import CAUSE_GROUPS_PATH
+from src.ttc_delay.cause_groups import (
+    CAUSE_GROUPS_PATH,
+    DELAY_MINUTES,
+    SEVERE_MINUTES,
+    add_cause_group,
+    severity_by_group,
+)
 from src.ttc_delay.delay_probability import HOLDOUT_START
 from src.ttc_delay.plot_delays import LINE_NAMES, SERVICE_HOURS, rate_by_hour
 from src.ttc_delay.severity_model import prepare_delays, severity_by_code
@@ -17,6 +23,14 @@ LINE_HOURS_PATH = Path("data/processed/modeling/line_hours.csv")
 FINAL_TEST_PATH = Path("reports/final_test")
 FEW_DELAYS = 20
 BLUE, ORANGE, GRAY = "#257de0", "#f47230", "#9c9c9c"
+INK = "#5f5f5f"  # Chart lines and labels. Chosen for the light theme; dim on dark pages.
+# Colours riders associate with each line, used only to identify lines.
+LINE_COLORS = {"YU": "#f8c300", "BD": "#00923f", "SHP": "#a21a68"}
+BADGE_TEXT = {"YU": "#1f1f1f", "BD": "#ffffff", "SHP": "#ffffff"}
+HIGHLIGHTED_GROUPS = ["Fire, weather and debris", "Person at track level"]
+# Chart labels go to the right of their point unless listed here.
+LABELS_LEFT = ["Passenger behaviour and security", "Staff and operations"]
+LABELS_ABOVE = ["Fire, weather and debris", "Signals, track, power and communications"]
 MODEL_NAMES = {
     "overall_rate": "Same rate for every delay",
     "group_rate": "Cause group",
@@ -24,11 +38,121 @@ MODEL_NAMES = {
 }
 
 
+def page_title():
+    """Title with a thin strip in the three line colours."""
+    st.title("TTC subway delay explorer")
+    strip = "".join(
+        f'<div style="flex:1;background:{color}"></div>'
+        for color in LINE_COLORS.values()
+    )
+    st.html(f'<div style="display:flex;height:4px;max-width:180px">{strip}</div>')
+
+
+def line_badge(line):
+    """Numbered circle and name, like a station sign."""
+    name = LINE_NAMES[line]
+    st.html(
+        '<div style="display:flex;align-items:center;gap:10px">'
+        f'<span style="background:{LINE_COLORS[line]};color:{BADGE_TEXT[line]};'
+        "width:32px;height:32px;border-radius:50%;display:flex;align-items:center;"
+        f'justify-content:center;font-weight:700">{name.split()[-1]}</span>'
+        f'<span style="font-size:1.15rem;font-weight:600">{name}</span></div>'
+    )
+
+
 @st.cache_data
-def load_severity():
+def load_incidents():
+    """Return 2024-2025 incidents and the cause group table."""
     incidents = pd.read_csv(INCIDENTS_PATH)
     incidents = incidents[pd.to_datetime(incidents["Date"]).lt(HOLDOUT_START)]
-    groups = pd.read_csv(CAUSE_GROUPS_PATH, keep_default_na=False)
+    return incidents, pd.read_csv(CAUSE_GROUPS_PATH, keep_default_na=False)
+
+
+@st.cache_data
+def load_overview():
+    incidents, groups = load_incidents()
+    minutes = incidents.loc[incidents["Min Delay"].ge(DELAY_MINUTES), "Min Delay"]
+    severe = minutes.ge(SEVERE_MINUTES)
+    table = severity_by_group(add_cause_group(incidents, groups)).reset_index()
+    return table, severe.mean(), minutes[severe].sum() / minutes.sum()
+
+
+def overview_chart(table):
+    data = table.assign(
+        highlight=table["cause_group"].isin(HIGHLIGHTED_GROUPS),
+        side="right",
+    )
+    data.loc[data["cause_group"].isin(LABELS_LEFT), "side"] = "left"
+    data.loc[data["cause_group"].isin(LABELS_ABOVE), "side"] = "above"
+    color = alt.condition("datum.highlight", alt.value(BLUE), alt.value(GRAY))
+    x = alt.X(
+        "delays:Q",
+        title="Number of delays of 5+ minutes",
+        scale=alt.Scale(domain=[0, max(data["delays"].max() * 1.05, 1)]),
+        axis=alt.Axis(format=",.0f", grid=False, tickCount=6),
+    )
+
+    def y(field):
+        return alt.Y(
+            f"{field}:Q",
+            title="Share that reached 15+ minutes",
+            scale=alt.Scale(domain=[0, max(0.55, data["high"].max())]),
+            axis=alt.Axis(format=".0%", tickCount=6),
+        )
+
+    base = alt.Chart(data).encode(x=x)
+    ranges = base.mark_rule(strokeWidth=2, opacity=0.4).encode(
+        y=y("low"), y2="high:Q", color=color
+    )
+    points = base.mark_circle(size=130, opacity=1).encode(
+        y=y("severe_share"),
+        color=color,
+        tooltip=[
+            alt.Tooltip("cause_group:N", title="Cause group"),
+            alt.Tooltip("delays:Q", title="Delays of 5+ minutes", format=","),
+            alt.Tooltip("severe_share:Q", title="Reached 15+ minutes", format=".1%"),
+        ],
+    )
+
+    def labels(side, field, **placement):
+        return (
+            base.transform_filter(alt.datum.side == side)
+            .mark_text(color=INK, fontSize=12, **placement)
+            .encode(y=y(field), text="cause_group:N")
+        )
+
+    return (
+        ranges
+        + points
+        + labels("right", "severe_share", align="left", dx=10)
+        + labels("left", "severe_share", align="right", dx=-10)
+        + labels("above", "high", align="center", dy=-8)
+    ).properties(height=400)
+
+
+def overview_page():
+    st.header("The cause of a delay says the most about how bad it gets")
+    st.write(
+        "Fires, bad weather, debris and people at track level account for few "
+        "delays, but those delays are the most likely to last 15 minutes or more."
+    )
+    if missing(INCIDENTS_PATH, "load_data"):
+        return
+    table, severe_share, minutes_share = load_overview()
+
+    left, right = st.columns(2)
+    left.metric("Delays of 5+ min that reach 15 min", f"{severe_share:.0%}")
+    right.metric("Their share of the minutes lost", f"{minutes_share:.0%}")
+    st.altair_chart(overview_chart(table))
+    st.caption(
+        "Delays by cause group, 2024 and 2025. Vertical lines show an approximate "
+        "95% range. Hover over a point for its numbers."
+    )
+
+
+@st.cache_data
+def load_severity():
+    incidents, groups = load_incidents()
     table = severity_by_code(prepare_delays(incidents, groups))
     return table.join(groups.set_index("code")["description"])
 
@@ -135,7 +259,7 @@ def hour_label(hour):
     return f"{hour % 12 or 12} {'am' if hour < 12 else 'pm'}"
 
 
-def hourly_chart(rates):
+def hourly_chart(rates, color):
     data = rates.assign(
         label=rates["hour"].map(hour_label),
         low=(rates["rate"] - rates["margin"]).clip(lower=0),
@@ -150,11 +274,13 @@ def hourly_chart(rates):
         )
     )
     scale = alt.Scale(domain=[0, 0.6])
-    band = base.mark_area(color=BLUE, opacity=0.15).encode(
+    band = base.mark_area(color=color, opacity=0.35).encode(
         y=alt.Y("low:Q", scale=scale, title="Share of hours", axis=alt.Axis(format=".0%")),
         y2="high:Q",
     )
-    line = base.mark_line(color=BLUE, strokeWidth=2, point=alt.OverlayMarkDef(size=60, color=BLUE)).encode(
+    line = base.mark_line(
+        color=INK, strokeWidth=2, point=alt.OverlayMarkDef(size=45, color=INK)
+    ).encode(
         y=alt.Y("rate:Q", scale=scale),
         tooltip=[
             alt.Tooltip("label:N", title="Hour starting"),
@@ -183,12 +309,13 @@ def patterns_page():
         st.info("There are no hours to show for this choice.")
         return
 
+    line_badge(line)
     average = (chosen["rate"] * chosen["hours"]).sum() / chosen["hours"].sum()
     peak = chosen.loc[chosen["rate"].idxmax()]
     left, right = st.columns(2)
     left.metric("Average across the day", f"{average:.0%}")
     right.metric("Highest hour", f"{hour_label(peak['hour'])} ({peak['rate']:.0%})")
-    st.altair_chart(hourly_chart(chosen))
+    st.altair_chart(hourly_chart(chosen, LINE_COLORS[line]))
     st.caption(
         "Shading: approximate 95% range. Hours after midnight count toward the "
         "previous day. Weekends start at 8 am, because only Saturday has earlier "
@@ -279,10 +406,12 @@ def trust_page():
 
 
 st.set_page_config(page_title="TTC delay explorer", layout="centered")
-st.title("TTC subway delay explorer")
-severity_tab, patterns_tab, trust_tab = st.tabs(
-    ["Severity", "Delay patterns", "How far to trust it"]
+page_title()
+overview_tab, severity_tab, patterns_tab, trust_tab = st.tabs(
+    ["Overview", "Severity", "Delay patterns", "How far to trust it"]
 )
+with overview_tab:
+    overview_page()
 with severity_tab:
     severity_page()
 with patterns_tab:
@@ -292,5 +421,5 @@ with trust_tab:
 st.caption(
     "Data: [TTC Subway Delay Data](https://open.toronto.ca/dataset/ttc-subway-delay-data/), "
     "City of Toronto. Contains information licensed under the Open Government "
-    "Licence – Toronto."
+    "Licence – Toronto. This is an independent student project, not a TTC product."
 )
